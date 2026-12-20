@@ -1,6 +1,6 @@
 {
   "name": "engraving-tools",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Helper tools for laser engraving and cutting",
   "license": "GPL-3.0-only",
   "private": true,

@@ -2,6 +2,10 @@
 
 The newest version is at the top. Inside the app, Help > Check for updates shows the same notes.
 
+## 0.7.1
+
+- The app now installs in a folder called Laser Tools. A copy in the old Engraving Tools folder moves there when it updates; your settings and projects stay as they are. If you pinned the app to the taskbar, pin it again once.
+
 ## 0.7.0
 
 - Faster: tools open when you first use them, and heavy drawing work runs in the background, so the window keeps answering.

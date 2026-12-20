@@ -41,7 +41,7 @@ Things to know:
 - The portable exe cannot update itself; it offers the download page.
 - Versions before 0.5.0 have no updater and must be replaced by hand once.
 - Leave old releases on GitHub: the updater downloads only the parts of the installer that changed, and falls back to the whole file when the older release is gone.
-- The app was called Engraving Tools until 0.6.0. Only the names people see changed: the program file (`Engraving Tools.exe`, set by `build.win.executableName`), the package name, the app id, the data folder, the storage keys and the project format keep the old name. That way an installed copy updates in place: the installer renames its shortcuts but leaves them pointing at the same program file, so they, taskbar pins and the saved settings all carry on.
+- The app was called Engraving Tools until 0.6.0. Only the names people see changed: the program file (`Engraving Tools.exe`, set by `build.win.executableName`), the package name, the app id, the data folder, the storage keys and the project format keep the old name. That way an installed copy updates in place: the installer renames its shortcuts but leaves them pointing at the same program file, so they, taskbar pins and the saved settings all carry on. From 0.7.1 the installer also moves a copy installed in an "Engraving Tools" folder to a "Laser Tools" folder beside it (`build/installer.nsh`): the old version's uninstaller clears the old folder and the shortcuts are made again, but a taskbar pin to the old place has to be pinned again once.
 - The updater writes what it does to `update.log` in the app's data folder (`%APPDATA%\engraving-tools`).
 
 ## Speed
