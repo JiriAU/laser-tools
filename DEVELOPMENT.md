@@ -20,7 +20,7 @@ npm run notices    write THIRD-PARTY-NOTICES.txt again, after adding, removing o
 
 If `npm run dev` reports "Electron uninstall", the Electron runtime was not downloaded during install. Run `node node_modules/electron/install.js` once.
 
-To check a packed build end to end: `node scripts/smoke-check.mjs "dist/win-unpacked/Engraving Tools.exe"`.
+To check a packed build end to end: `node scripts/smoke-check.mjs "dist/win-unpacked/Laser Tools.exe"`.
 
 To try an update for real: `node scripts/update-check.mjs`. It builds two throwaway versions under another name ("Laser Tools Update Test"), installs the older one for the current user into a temporary folder, lets it update itself from a small server on this computer, and uninstalls it again. The real app, its settings and GitHub are not involved. It takes several minutes.
 
@@ -41,7 +41,7 @@ Things to know:
 - The portable exe cannot update itself; it offers the download page.
 - Versions before 0.5.0 have no updater and must be replaced by hand once.
 - Leave old releases on GitHub: the updater downloads only the parts of the installer that changed, and falls back to the whole file when the older release is gone.
-- The app was called Engraving Tools until 0.6.0. Only the names people see changed: the program file (`Engraving Tools.exe`, set by `build.win.executableName`), the package name, the app id, the data folder, the storage keys and the project format keep the old name. That way an installed copy updates in place: the installer renames its shortcuts but leaves them pointing at the same program file, so they, taskbar pins and the saved settings all carry on. From 0.7.1 the installer also moves a copy installed in an "Engraving Tools" folder to a "Laser Tools" folder beside it (`build/installer.nsh`): the old version's uninstaller clears the old folder and the shortcuts are made again, but a taskbar pin to the old place has to be pinned again once.
+- The app was called Engraving Tools until 0.6.0. The package name, the app id, the data folder, the storage keys and the project format keep the old name, so settings and projects carry on. From 0.7.1 the program file is `Laser Tools.exe` too (`build.win.executableName`); it was `Engraving Tools.exe` before, kept then so that shortcuts and taskbar pins of installed copies went on working. Nobody had a copy installed when it changed.
 - The updater writes what it does to `update.log` in the app's data folder (`%APPDATA%\engraving-tools`).
 
 ## Speed

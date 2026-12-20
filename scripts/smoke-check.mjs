@@ -9,7 +9,7 @@
 //
 // Run with: npm run smoke            (builds first, then checks the app in out/)
 //           on Linux without a screen: xvfb-run -a npm run smoke
-//       or: node scripts/smoke-check.mjs "dist/win-unpacked/Engraving Tools.exe"
+//       or: node scripts/smoke-check.mjs "dist/win-unpacked/Laser Tools.exe"
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'

@@ -4,7 +4,7 @@
 //
 // Run with: npx electron-vite build && node scripts/speed-check.mjs
 //           on Linux without a screen: xvfb-run -a node scripts/speed-check.mjs
-//       or: node scripts/speed-check.mjs "dist/win-unpacked/Engraving Tools.exe"
+//       or: node scripts/speed-check.mjs "dist/win-unpacked/Laser Tools.exe"
 // Add --profile to also list the functions that take most of the time while the app starts, or
 // --profile=Stars (a name in the tool rail) for the time it takes to open that tool and draw it.
 import { spawn } from 'node:child_process'

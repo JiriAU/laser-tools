@@ -4,7 +4,7 @@ The newest version is at the top. Inside the app, Help > Check for updates shows
 
 ## 0.7.1
 
-- The app now installs in a folder called Laser Tools. A copy in the old Engraving Tools folder moves there when it updates; your settings and projects stay as they are. If you pinned the app to the taskbar, pin it again once.
+- The program file is now called Laser Tools.exe, to match the app's name.
 
 ## 0.7.0
 

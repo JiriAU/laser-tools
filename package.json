@@ -51,7 +51,7 @@
         "portable"
       ],
       "icon": "build/icon.png",
-      "executableName": "Engraving Tools"
+      "executableName": "Laser Tools"
     },
     "nsis": {
       "oneClick": false,
