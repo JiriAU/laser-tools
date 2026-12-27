@@ -2,6 +2,16 @@
 
 The newest version is at the top. Inside the app, Help > Check for updates shows the same notes.
 
+## 0.9.0
+
+- Undo and redo in every tool: Edit > Undo (Ctrl+Z) and Redo (Ctrl+Y), and two arrows beside the menus. They take back and make again whatever a project holds: a setting, a file that was opened or taken away, a part on a list. Each tool has its own steps.
+- The artwork check of the tumbler tool has a Quick fix button. One press takes out extra copies and the rectangle behind the design, closes open shapes, parts shapes that lie on each other and widens parts too thin for the laser. The file you opened is not changed, and "Undo the fix" brings the artwork back as it was.
+- Heavy artwork no longer holds the window. A wrap of a thousand shapes on a tumbler froze the app for most of a minute at every change; the check now runs in the background. Inlay, Layered art and Stencil bridges are faster with such artwork too.
+- The map tools have a group of their own in the tool bar, Maps: Topo map, Stars and Streets.
+- Search for a place by its address or name in all three map tools. The long list of towns is gone; the places you made maps of are listed under "Used before".
+- Street map: a map can be made as a stack of sheets, with the water cut out of the streets sheet over a base sheet, and a sheet for the parks if you like. The sea is worked out from the coast. A 3D view shows the sheet or the stack.
+- Photo placement is removed.
+
 ## 0.8.0
 
 - Every tool now saves its work as a project, with File > Save project. A project holds what you set in the tool and the files you opened in it, such as artwork, a photo, a recording, a 3D model or the data fetched for a map, so it opens again on its own.
