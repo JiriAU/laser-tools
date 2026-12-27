@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { useApp } from '../../app/appStore'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { PlaceSearch } from '../../app/PlaceSearch'
+import { rememberPlace } from '../../app/usedPlaces'
 import { fileBase, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
@@ -10,7 +11,7 @@ import type { StreetMapJob } from '../../background/jobs'
 import type { Pt } from '../../core/bezier/cubic'
 import { fitLine, regionToCurves } from '../../core/shape/fitCurves'
 import { type Region, holesOf, regionArea, withoutHoles } from '../../core/shape/region'
-import { PLACES, describeLatLon } from '../../core/starmap/places'
+import { describeLatLon } from '../../core/starmap/places'
 import { OSM_CREDIT, OSM_LICENCE, ROAD_CLASSES, type RoadClass, boxAround, countOf } from '../../core/streetmap/osm'
 import { sampleTown } from '../../core/streetmap/sample'
 import type { MapMake, MapMode, MapShape, MapSheet, StreetMap } from '../../core/streetmap/streetmap'
@@ -18,7 +19,7 @@ import { CUT_COLOR, CUT_LAST_COLOR, cutStyle, engraveStyle, scoreStyle } from '.
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
 import { errorText, platform } from '../../platform'
-import { Button, Field, Note, NumberInput, Readout, Segmented, Select, TextInput, Toggle } from '../../ui/controls'
+import { Button, Field, Note, NumberInput, Readout, Segmented, TextInput, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { Stack3D, type Stackable } from '../layered-art/Stack3D'
 import { useArtwork } from '../tapered-tumbler/artwork'
@@ -135,9 +136,8 @@ export function StreetMapTool(): ReactNode {
   const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState<'fetch' | 'use' | null>(null)
 
-  const place = s.placeId === 'typed' ? null : PLACES.find((p) => p.id === s.placeId)
-  const centre = place ? { lat: place.lat, lon: place.lon } : { lat: s.lat, lon: s.lon }
-  const name = place ? place.name : s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
+  const centre = { lat: s.lat, lon: s.lon }
+  const name = s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
   const street = held.street
   const stack = s.make === 'stack'
   const wanted = boxAround(centre, s.radius * (s.shape === 'rectangle' ? Math.max(1, s.height / s.width) : 1))
@@ -186,6 +186,7 @@ export function StreetMapTool(): ReactNode {
       const bytes = await platform.fetchMap({ kind: 'streets', ...box })
       const fetched = readStreets({ name: 'streets.json', bytes }, box, `OpenStreetMap round ${name}`)
       held.set({ street: fetched })
+      rememberPlace({ name: s.placeName, ...centre })
       setMessage({ tone: 'good', text: `${countOf(fetched.data)} streets and areas from OpenStreetMap.` })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })
@@ -281,38 +282,21 @@ export function StreetMapTool(): ReactNode {
   const num = { factor: u.factor, unit: u.unit, decimals: u.decimals, step: u.step }
   const fine = { factor: u.factor, unit: u.unit, decimals: u.unit === 'in' ? 3 : 2, step: u.unit === 'in' ? 0.005 : 0.05 }
   const dd = u.unit === 'in' ? 2 : 1
-  const placeOptions = [{ value: 'typed', label: 'Latitude and longitude' }, ...PLACES.map((p) => ({ value: p.id, label: `${p.name}, ${p.country}` }))]
 
   return (
     <div className="flex h-full min-h-0">
       <ToolPanel side="left" label="Street map">
         <PanelSection id="street-map.place" title="1. The place">
-          <PlaceSearch onFound={(found) => s.patch({ placeId: 'typed', lat: found.lat, lon: found.lon, placeName: found.name })} />
-          <Field label="Place">
-            <Select
-              ariaLabel="Place"
-              width={190}
-              value={s.placeId === 'typed' || PLACES.some((p) => p.id === s.placeId) ? s.placeId : 'typed'}
-              onChange={(placeId) => {
-                const p = PLACES.find((x) => x.id === placeId)
-                s.patch(p ? { placeId, lat: p.lat, lon: p.lon, placeName: '' } : { placeId, placeName: '' })
-              }}
-              options={placeOptions}
-            />
+          <PlaceSearch at={centre} onFound={(found) => s.patch({ lat: found.lat, lon: found.lon, placeName: found.name })} />
+          <Field label="Name" hint="For the name and the title of the file.">
+            <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
           </Field>
-          {s.placeId === 'typed' && (
-            <>
-              <Field label="Name" hint="For the name and the title of the file.">
-                <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
-              </Field>
-              <Field label="Latitude" hint="North is positive, south negative.">
-                <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 90 && s.patch({ lat })} min={-90} max={90} step={0.001} decimals={5} unit="°" />
-              </Field>
-              <Field label="Longitude" hint="East is positive, west negative.">
-                <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.001} decimals={5} unit="°" />
-              </Field>
-            </>
-          )}
+          <Field label="Latitude" hint="North is positive, south negative.">
+            <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 90 && s.patch({ lat })} min={-90} max={90} step={0.001} decimals={5} unit="°" />
+          </Field>
+          <Field label="Longitude" hint="East is positive, west negative.">
+            <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.001} decimals={5} unit="°" />
+          </Field>
           <Field label="Area" hint="From the middle of the map to its left and right edges, on the ground.">
             <NumberInput ariaLabel="Area" value={s.radius} onChange={(radius) => s.patch({ radius })} min={100} max={8000} step={100} decimals={0} unit="m" />
           </Field>

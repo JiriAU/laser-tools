@@ -1,16 +1,16 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { withoutPlaceList } from '../../core/places/used'
 import { homePlace } from '../../core/starmap/places'
 import type { Projection } from '../../core/starmap/sky'
 
 export interface StarMapSettings {
-  /** a place of the list by its id, or 'typed' for a latitude and longitude typed in */
-  placeId: string
+  /** where the sky is seen from */
   lat: number
   lon: number
-  /** what a place typed in is called on the chart, as it was found by its address or typed; '' for none */
+  /** what the place is called on the chart, as it was found by its address or typed; '' for none */
   placeName: string
-  /** time zone of a place typed in */
+  /** the time zone of the place */
   zone: string
   /** as YYYY-MM-DD and HH:MM, on the clocks of the place */
   date: string
@@ -41,16 +41,16 @@ export interface StarMapSettings {
   cutMargin: number
 }
 
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+/** A new chart starts in the town the app knows in the computer's own time zone. */
+const home = homePlace(Intl.DateTimeFormat().resolvedOptions().timeZone)
 const today = new Date()
 const two = (n: number): string => String(n).padStart(2, '0')
 
 export const STAR_MAP_DEFAULTS: StarMapSettings = {
-  placeId: homePlace(zone).id,
-  lat: homePlace(zone).lat,
-  lon: homePlace(zone).lon,
-  placeName: '',
-  zone: zone || 'Australia/Sydney',
+  lat: home.lat,
+  lon: home.lon,
+  placeName: home.name,
+  zone: home.zone,
   date: `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`,
   time: '21:00',
   diameter: 200,
@@ -85,6 +85,11 @@ export const useStarMap = create<StarMapSettings & { patch(p: Partial<StarMapSet
       ...STAR_MAP_DEFAULTS,
       patch: (p) => set(p)
     }),
-    { name: 'engraving-tools:star-map', version: 1 }
+    {
+      name: 'engraving-tools:star-map',
+      version: 1,
+      // settings kept by a version that offered a list of towns name the town; the version stays 1, so that an older app still reads these
+      merge: (saved, current) => ({ ...current, ...withoutPlaceList((saved ?? {}) as Record<string, unknown>, true) })
+    }
   )
 )

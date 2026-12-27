@@ -2,6 +2,7 @@
 
 import { fontSettings } from '../../app/projectFont'
 import { settingsProject } from '../../app/toolProject'
+import { withoutPlaceList } from '../../core/places/used'
 import { STAR_MAP_DEFAULTS, type StarMapSettings, useStarMap } from './store'
 
 export const starMapProject = settingsProject<StarMapSettings>({
@@ -12,6 +13,7 @@ export const starMapProject = settingsProject<StarMapSettings>({
     engrave: { stars: true, sky: true },
     cut: { none: true, circle: true, rectangle: true }
   },
+  fromFile: (saved) => withoutPlaceList(saved, true),
   fonts: fontSettings<StarMapSettings>(['fontId', 'fontLabel']),
   name: (s) => `star map ${s.title.trim() || s.date}`
 })

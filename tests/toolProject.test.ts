@@ -507,6 +507,32 @@ describe('the project of every tool', () => {
     expect(useStreetData.getState().street).toBeNull()
   })
 
+  it('map tools: a project from the time of the list of towns opens at its town', async () => {
+    const star = await projectOf('star-map')
+    const { useStarMap } = await import('../src/renderer/src/tools/star-map/store')
+    expect(await star.read({ settings: { placeId: 'perth-australia', lat: 0, lon: 0, zone: 'Europe/Prague', title: 'Our night' } })).toEqual([])
+    expect(useStarMap.getState()).toMatchObject({ lat: -31.95, lon: 115.86, placeName: 'Perth', zone: 'Australia/Perth', title: 'Our night' })
+    expect((throughFile(star.write()) as { settings: object }).settings).not.toHaveProperty('placeId')
+    // one with a latitude and longitude typed in opens as it was
+    expect(await star.read({ settings: { placeId: 'typed', lat: 10.5, lon: 20.25, placeName: 'Camp', zone: 'Asia/Tokyo' } })).toEqual([])
+    expect(useStarMap.getState()).toMatchObject({ lat: 10.5, lon: 20.25, placeName: 'Camp', zone: 'Asia/Tokyo' })
+    star.clear()
+
+    const street = await projectOf('street-map')
+    const { useStreetMap } = await import('../src/renderer/src/tools/street-map/store')
+    expect(await street.read({ settings: { placeId: 'hobart-australia', lat: -42.88, lon: 147.33, placeName: '', radius: 800 } })).toEqual([])
+    expect(useStreetMap.getState()).toMatchObject({ lat: -42.88, lon: 147.33, placeName: 'Hobart', radius: 800 })
+    expect(street.suggestName()).toBe('street map Hobart')
+    street.clear()
+
+    const topo = await projectOf('topo-map')
+    const { useTopo } = await import('../src/renderer/src/tools/topo-map/store')
+    expect(await topo.read({ settings: { placeId: 'typed', lat: -33.73, lon: 150.31, placeName: 'Katoomba' } })).toEqual([])
+    expect(useTopo.getState()).toMatchObject({ lat: -33.73, lon: 150.31, placeName: 'Katoomba' })
+    expect(topo.suggestName()).toBe('topo map Katoomba')
+    topo.clear()
+  })
+
   it('topo map: carries the heights themselves, gaps and all', async () => {
     const project = await projectOf('topo-map')
     const { useTopoData } = await import('../src/renderer/src/tools/topo-map/store')

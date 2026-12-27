@@ -1526,12 +1526,14 @@ try {
   await shot('tool-name-puzzle')
 
   // The search for a place, in the street map: the likeliest place found is taken, another is picked from the list,
-  // a latitude and longitude is taken as it is, and a search that finds nothing says so.
+  // a latitude and longitude is taken as it is, and a search that finds nothing says so. A place is given by
+  // searching or by typing it; the tool offers no list of towns.
   const placeSearch = await evaluate(`(async () => {
     ${TOOL('Streets')}
     ${WAIT(500)}
     const options = () => Array.from(document.querySelectorAll('[aria-label="Places found"] [role="option"]'))
-    const now = () => [document.querySelector('select[aria-label="Place"]').value, ${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
+    const now = () => [${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
+    const offered = !!document.querySelector('select[aria-label="Place"]') || !!document.querySelector('select[aria-label="Places used before"]')
     const search = async (text) => {
       ${TYPE('Find a place', '__TEXT__').replace('"__TEXT__"', 'text')}
       ${WAIT(100)}
@@ -1549,19 +1551,23 @@ try {
     const pasted = now() + ' / ' + options().length
     await search('smoke nowhere')
     const nothing = (document.querySelector('[data-place-problem]')?.textContent ?? '') + ' / ' + now()
-    ${CHOOSE('Place', 'sydney-australia')}
+    ${TYPE('Place name', 'Sydney')}
+    ${ENTER('Latitude', -33.87)}
+    ${ENTER('Longitude', 151.21)}
     ${WAIT(200)}
-    return [first, second, pasted, nothing, now()].join(' | ')
+    return [first, second, pasted, nothing, now(), offered].join(' | ')
   })()`)
   check(
     'a place is found by its address, picked from those found, or taken as a latitude and longitude',
     placeSearch ===
       [
-        'typed -33.7139 150.3119 Katoomba / true:KatoombaNew South Wales, Australia / false:12 Katoomba Street, KatoombaNew South Wales, Australia',
-        'typed -33.7146 150.3115 12 Katoomba Street, Katoomba / false,true',
-        'typed -33.8568 151.2153  / 0',
-        'Nothing was found for “smoke nowhere”. Try it with the town, or with fewer words. / typed -33.8568 151.2153 ',
-        'sydney-australia   '
+        '-33.7139 150.3119 Katoomba / true:KatoombaNew South Wales, Australia / false:12 Katoomba Street, KatoombaNew South Wales, Australia',
+        '-33.7146 150.3115 12 Katoomba Street, Katoomba / false,true',
+        '-33.8568 151.2153  / 0',
+        'Nothing was found for “smoke nowhere”. Try it with the town, or with fewer words. / -33.8568 151.2153 ',
+        '-33.87 151.21 Sydney',
+        // no list of towns to pick from, and no list of places used before while no map has been made
+        'false'
       ].join(' | '),
     placeSearch
   )
@@ -1721,9 +1727,9 @@ try {
     ${WAIT(100)}
     ${BUTTON('Search')}.click()
     ${UNTIL(`document.querySelector('input[aria-label="Place name"]')?.value === 'Katoomba'`)}
-    return [document.querySelector('select[aria-label="Place"]').value, ${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
+    return [${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
   })()`)
-  check('the topographic map takes a place found by its address', topoSearch === 'typed -33.7139 150.3119 Katoomba', topoSearch)
+  check('the topographic map takes a place found by its address', topoSearch === '-33.7139 150.3119 Katoomba', topoSearch)
 
   // Cross-slot ornaments: a built-in star slotted twice, seen in 3D, and saved.
   const ornament = await evaluate(`(async () => {
@@ -2018,21 +2024,27 @@ try {
   )
   await shot('tool-layers')
 
-  // Star map: the sky over Sydney on a December evening, then over a place typed in by latitude and longitude;
+  // Star map: the sky over Sydney on a December evening, then over a place with no name, typed in by latitude and longitude;
   // then the sky engraved round bare stars, with names and a rectangle cut round it, saved as a file.
   const starsMade = await evaluate(`(async () => {
     const about = () => document.querySelector('[data-star-about]')?.textContent ?? ''
     const stat = () => [...document.querySelectorAll('section[data-section="star-map.save"] .tabular')].map((e) => e.textContent).join(' / ')
     const toggle = (label) => Array.from(document.querySelectorAll('label')).find((l) => l.textContent.trim() === label).querySelector('input').click()
+    const sydneyAgain = async () => {
+      ${TYPE('Place name', 'Sydney')}
+      ${ENTER('Latitude', -33.87)}
+      ${ENTER('Longitude', 151.21)}
+      ${CHOOSE('Time zone', 'Australia/Sydney')}
+    }
     ${TOOL('Stars')}
     ${WAIT(500)}
-    ${CHOOSE('Place', 'sydney-australia')}
+    await sydneyAgain()
     ${TYPE('Date', '2026-12-18')}
     ${TYPE('Time', '21:00')}
     ${UNTIL(`about() === '863 stars over Sydney on Friday 18 December 2026, 9:00 pm'`)}
     const sydney = about()
     const drawn = stat().endsWith('863 stars, 58 constellations') && document.querySelectorAll('svg[aria-label="The star map"] #engrave path').length > 0
-    ${CHOOSE('Place', 'typed')}
+    ${TYPE('Place name', '')}
     ${WAIT(200)}
     ${ENTER('Latitude', 50.08)}
     ${ENTER('Longitude', 14.42)}
@@ -2051,7 +2063,7 @@ try {
     ${BUTTON('Search')}.click()
     ${UNTIL(`about().includes(' stars over Prague on ')`)}
     const prague = [about().includes(' stars over Prague on '), zone(), document.body.textContent.includes('The time zone is that of ')].join(',')
-    ${CHOOSE('Place', 'sydney-australia')}
+    await sydneyAgain()
     toggle('Constellation names')
     toggle('Names of the brightest stars')
     ${RADIO('Engrave', 'The sky')}.click()
@@ -2083,6 +2095,33 @@ try {
     starsMade
   )
   await shot('tool-stars')
+
+  // A place a map was made of can be picked again, in another map tool too: the star map just saved was of Sydney.
+  // The street map takes it from the list, with its name; forgetting it takes it off the list in every tool.
+  const usedPlace = await evaluate(`(async () => {
+    const list = () => document.querySelector('select[aria-label="Places used before"]')
+    const names = () => Array.from(list()?.options ?? []).map((o) => o.textContent)
+    const now = () => [${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
+    const inStars = names().includes('Sydney') && list().selectedOptions[0]?.textContent === 'Sydney'
+    ${TOOL('Streets')}
+    ${WAIT(500)}
+    ${TYPE('Place name', 'Somewhere else')}
+    ${ENTER('Latitude', -42.885)}
+    ${ENTER('Longitude', 147.335)}
+    ${WAIT(200)}
+    const away = list()?.selectedOptions[0]?.textContent + ' / ' + document.querySelector('button[aria-label="Forget this place"]')?.disabled
+    const at = Array.from(list()?.options ?? []).find((o) => o.textContent === 'Sydney')?.value
+    ${CHOOSE('Places used before', '__AT__').replace('"__AT__"', 'at')}
+    ${WAIT(300)}
+    const picked = now() + ' / ' + list()?.selectedOptions[0]?.textContent
+    document.querySelector('button[aria-label="Forget this place"]').click()
+    ${WAIT(300)}
+    const forgotten = names().includes('Sydney')
+    ${TOOL('Stars')}
+    ${WAIT(500)}
+    return [inStars, away, picked, forgotten, names().includes('Sydney')].join(' | ')
+  })()`)
+  check('a place a map was made of is offered again in the other map tools, and can be forgotten', usedPlace === 'true | Pick a place… / true | -33.87 151.21 Sydney / Sydney | false | false', usedPlace)
 
   // Photo prep: a photo becomes dots, is cropped with the mouse, is saved as a PNG for flat work,
   // and goes to the tumbler tool, which makes the dots itself after warping the photo.

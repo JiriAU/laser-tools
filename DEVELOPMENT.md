@@ -91,8 +91,9 @@ src/renderer/src/core      calculations, no interface code
   patterns/                patterns for a sheet whose two side edges meet: the eight kinds, and the sheet as shapes or as lines
   genart/                  single generated pieces: mandalas, spirograph curves, mazes, Celtic knots, and the outputs they share
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
-  starmap/                 the sky for a place and moment: the star list, clock times and time zones, places, the chart
-  places/                  places found by an address or a name: a Photon server's answer read, latitude and longitude as text, the likely time zone
+  starmap/                 the sky for a place and moment: the star list, clock times and time zones, the towns the app knows, the chart
+  places/                  places found by an address or a name: a Photon server's answer read, latitude and longitude as text, the likely time zone;
+                           the places maps were made of before, and settings from the time the map tools offered a list of towns
   proof/                   proof pictures: where the camera stands, sheets of views, the timing of a clip
   video/                   writing MP4 and WebM files around encoded video
 src/renderer/src/tools     one folder per tool
@@ -148,6 +149,7 @@ A tool describes its project in `tools/<tool>/project.ts` with `settingsProject`
 - `choices`: for every setting that is one of a few words, the words it may be, as an object. The compiler refuses the file when a word is missing or one too many, so a setting added to a store cannot be forgotten here. A file is read with `conform`: whatever is missing or of the wrong kind is taken from `blank`, so a file from another version or one edited by hand never leaves a tool with a setting it cannot work with. `special` is for a setting `conform` cannot know how to read (a list that starts empty, words inside a nested setting).
 - `pieces`: what belongs to the job besides the settings, each under a name of its own in the file. A file opened in the tool is a `filePiece` (or a `drawingPiece` from `app/drawing.ts` for an SVG drawing): the project carries the file's bytes as they were opened, and opening the project reads them again with the same function the tool's Open button uses. So the tool's session store keeps a `source` next to what it read from it, and the reading lives in a function of its own that both call. Keep it that way: what a tool makes of a file may change from version to version, the file does not. Something that is not a file gets a `ProjectPiece` written by hand (the heights of a topographic map, the list of parts to nest, bridges moved by hand).
 - `toFile`: for a setting that points at something outside the project. `withMaterial` (`app/projectMaterial.ts`) writes a saved material's thickness and kerf next to its id.
+- `fromFile`: for a file written by a version of the app that kept something in another way; it changes the saved settings before they are read. The map tools read a town of their former list with it (`withoutPlaceList`); their stores do the same in `merge` for the settings the app keeps, with the store's version left at 1.
 - `fonts`: for a tool that sets text, `fontSettings` from `app/projectFont.ts`. The font picker takes a font by itself where none is chosen, and that must not count as a change to the project.
 
 A project must not change by itself after it was opened: a component that tidies a setting when it is shown makes a project that was just opened look changed. The smoke check opens and saves a project in every tool and reports that.

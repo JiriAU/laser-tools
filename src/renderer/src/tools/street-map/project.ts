@@ -1,6 +1,7 @@
 /** Saving the street map tool's work as a project and opening it again. */
 
 import { filePiece, isNumber, isRecord, settingsProject } from '../../app/toolProject'
+import { withoutPlaceList } from '../../core/places/used'
 import type { Box } from '../../core/streetmap/osm'
 import { readMapOutline, readStreets } from './data'
 import { STREET_MAP_SETTINGS, type StreetMapSettings, useStreetData, useStreetMap } from './store'
@@ -52,6 +53,7 @@ export const streetMapProject = settingsProject<StreetMapSettings>({
     make: { sheet: true, stack: true },
     view: { flat: true, '3d': true }
   },
+  fromFile: withoutPlaceList,
   pieces: [streets, outline],
-  name: (s) => `street map ${s.placeId === 'typed' ? s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}` : s.placeId.replace(/-/g, ' ')}`
+  name: (s) => `street map ${s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}`}`
 })

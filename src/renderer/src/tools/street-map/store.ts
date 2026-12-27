@@ -4,13 +4,13 @@ import type { Box, MapData, RoadClass } from '../../core/streetmap/osm'
 import { type MapMake, type MapMode, type MapShape, STREET_WIDTHS } from '../../core/streetmap/streetmap'
 import type { Region } from '../../core/shape/region'
 import type { SourceFile } from '../../app/toolProject'
+import { withoutPlaceList } from '../../core/places/used'
 
 export interface StreetMapSettings {
-  /** a place from the list, or 'typed' */
-  placeId: string
+  /** the middle of the map */
   lat: number
   lon: number
-  /** what a place given by latitude and longitude is called, as it was found by its address or typed; '' for none */
+  /** what the place is called, as it was found by its address or typed; '' for none */
   placeName: string
   /** metres from the centre to the map's edge */
   radius: number
@@ -43,10 +43,9 @@ export interface StreetMapSettings {
 
 /** Sydney's centre, 1 km round, on a 100 mm coaster with a 2 mm border, cut out. */
 export const STREET_MAP_SETTINGS: StreetMapSettings = {
-  placeId: 'sydney-australia',
   lat: -33.87,
   lon: 151.21,
-  placeName: '',
+  placeName: 'Sydney',
   radius: 1000,
   shape: 'circle',
   width: 100,
@@ -74,7 +73,12 @@ export const useStreetMap = create<StreetMapSettings & { patch(p: Partial<Street
       ...STREET_MAP_SETTINGS,
       patch: (p) => set(p)
     }),
-    { name: 'engraving-tools:street-map', version: 1 }
+    {
+      name: 'engraving-tools:street-map',
+      version: 1,
+      // settings kept by a version that offered a list of towns name the town; the version stays 1, so that an older app still reads these
+      merge: (saved, current) => ({ ...current, ...withoutPlaceList((saved ?? {}) as Record<string, unknown>) })
+    }
   )
 )
 

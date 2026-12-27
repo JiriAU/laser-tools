@@ -1,13 +1,14 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ElevationGrid } from '../../core/topo/terrain'
+import { withoutPlaceList } from '../../core/places/used'
 import type { TopoFrame } from '../../core/topo/topo'
 
 export interface TopoSettings {
-  placeId: string
+  /** the middle of the map */
   lat: number
   lon: number
-  /** what a place given by latitude and longitude is called, as it was found by its address or typed; '' for none */
+  /** what the place is called, as it was found by its address or typed; '' for none */
   placeName: string
   /** metres on the ground across the map */
   across: number
@@ -31,7 +32,6 @@ export interface TopoSettings {
 
 /** The Blue Mountains near Katoomba, 8 km across, on a 200 x 150 mm map of 10 layers of 3 mm. */
 export const TOPO_SETTINGS: TopoSettings = {
-  placeId: 'typed',
   lat: -33.73,
   lon: 150.31,
   placeName: '',
@@ -59,7 +59,12 @@ export const useTopo = create<TopoSettings & { patch(p: Partial<TopoSettings>): 
       ...TOPO_SETTINGS,
       patch: (p) => set(p)
     }),
-    { name: 'engraving-tools:topo-map', version: 1 }
+    {
+      name: 'engraving-tools:topo-map',
+      version: 1,
+      // settings kept by a version that offered a list of towns name the town; the version stays 1, so that an older app still reads these
+      merge: (saved, current) => ({ ...current, ...withoutPlaceList((saved ?? {}) as Record<string, unknown>) })
+    }
   )
 )
 

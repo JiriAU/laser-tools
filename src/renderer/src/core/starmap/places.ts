@@ -1,7 +1,9 @@
 /**
- * Places for the star map, so that a town can be picked instead of typing a
- * latitude and longitude. Nothing is looked up online. Positions are to a
- * hundredth of a degree, about a kilometre, far finer than a chart shows.
+ * Towns the app knows without asking anybody: where they are and their time zones. A new star
+ * map starts at the one in the computer's own time zone, a place found by a search takes the
+ * time zone of the nearest one in its country, and settings from the time the map tools offered
+ * these towns as a list are read with them. Positions are to a hundredth of a degree, about a
+ * kilometre, far finer than a chart shows.
  */
 
 export interface Place {

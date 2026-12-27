@@ -165,6 +165,11 @@ export interface SettingsProject<S extends object> {
    * the project and is better kept as what it stood for when the project was saved.
    */
   toFile?(settings: Partial<S>): Partial<S>
+  /**
+   * Change the settings of a file before they are read, for a file written by a version of the
+   * app that kept something in another way. A file of today must come back as it is.
+   */
+  fromFile?(saved: Record<string, unknown>): Record<string, unknown>
   /** the settings that hold a font, for a tool that sets text (see app/projectFont) */
   fonts?: FontSettings<S>
   /** the files opened in the tool, and whatever else belongs to the job */
@@ -233,7 +238,7 @@ export function settingsProject<S extends object>(options: SettingsProject<S>): 
     async read(data) {
       // everything is read before anything on screen changes
       if (!isRecord(data) || !isRecord(data.settings)) throw new Error('This project file is damaged: its settings are missing.')
-      const settings = readSettings(data.settings)
+      const settings = readSettings(options.fromFile ? options.fromFile(data.settings) : data.settings)
       const shows: (() => void)[] = []
       const problems: string[] = []
       for (const piece of pieces) {

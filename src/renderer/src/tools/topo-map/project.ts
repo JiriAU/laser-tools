@@ -2,6 +2,7 @@
 
 import { withMaterial } from '../../app/projectMaterial'
 import { type ProjectPiece, fileKey, isRecord, settingsProject } from '../../app/toolProject'
+import { withoutPlaceList } from '../../core/places/used'
 import { heightsFromJson, heightsToJson, sampleData } from './data'
 import { TOPO_SETTINGS, type TopoSettings, useTopoData, useTopo } from './store'
 
@@ -32,6 +33,7 @@ export const topoProject = settingsProject<TopoSettings>({
   view: ['view'],
   choices: { frame: { rectangle: true, circle: true }, view: { flat: true, '3d': true } },
   toFile: withMaterial,
+  fromFile: withoutPlaceList,
   pieces: [heights],
-  name: (s) => `topo map ${s.placeId === 'typed' ? s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}` : s.placeId.replace(/-/g, ' ')}`
+  name: (s) => `topo map ${s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}`}`
 })

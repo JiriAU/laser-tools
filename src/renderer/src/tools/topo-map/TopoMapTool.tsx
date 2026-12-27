@@ -3,13 +3,14 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { PlaceSearch } from '../../app/PlaceSearch'
+import { rememberPlace } from '../../app/usedPlaces'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { TopoJob } from '../../background/jobs'
 import { regionToCurves } from '../../core/shape/fitCurves'
 import { type Region, regionArea } from '../../core/shape/region'
 import { segmentText } from '../../core/sliceform/sliceform'
-import { PLACES, describeLatLon } from '../../core/starmap/places'
+import { describeLatLon } from '../../core/starmap/places'
 import { CUT_COLOR, SCORE_COLOR, cutStyle, scoreStyle } from '../../core/svg/laser'
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
@@ -84,9 +85,8 @@ export function TopoMapTool(): ReactNode {
   const material = materials.find((m) => m.id === s.materialId) ?? null
   const kerf = material ? (material.kerfX + material.kerfY) / 2 : s.kerf
   const thickness = material ? material.thickness : s.thickness
-  const place = s.placeId === 'typed' ? null : PLACES.find((p) => p.id === s.placeId)
-  const centre = place ? { lat: place.lat, lon: place.lon } : { lat: s.lat, lon: s.lon }
-  const name = place ? place.name : s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
+  const centre = { lat: s.lat, lon: s.lon }
+  const name = s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
   const height = s.frame === 'circle' ? s.width : s.height
   const down = (s.across * height) / s.width
   const key = `${centre.lat.toFixed(5)} ${centre.lon.toFixed(5)} ${Math.round(s.across)} ${Math.round(down)}`
@@ -134,6 +134,7 @@ export function TopoMapTool(): ReactNode {
       }
       const ny = Math.max(3, Math.round((GRID * down) / s.across))
       held.set({ grid: sampleGrid(centre, s.across, down, GRID, ny, plan, tiles), key, from: `round ${name}` })
+      rememberPlace({ name: s.placeName, ...centre })
       setMessage({ tone: 'good', text: `Heights fetched from ${plan.tiles.length} ${plan.tiles.length === 1 ? 'tile' : 'tiles'}.` })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })
@@ -174,38 +175,21 @@ export function TopoMapTool(): ReactNode {
   const num = { factor: u.factor, unit: u.unit, decimals: u.decimals, step: u.step }
   const fine = { factor: u.factor, unit: u.unit, decimals: u.unit === 'in' ? 4 : 2, step: u.unit === 'in' ? 0.002 : 0.05 }
   const dd = u.unit === 'in' ? 2 : 1
-  const placeOptions = [{ value: 'typed', label: 'Latitude and longitude' }, ...PLACES.map((p) => ({ value: p.id, label: `${p.name}, ${p.country}` }))]
 
   return (
     <div className="flex h-full min-h-0">
       <ToolPanel side="left" label="Topographic map">
         <PanelSection id="topo-map.place" title="1. The place">
-          <PlaceSearch onFound={(found) => s.patch({ placeId: 'typed', lat: found.lat, lon: found.lon, placeName: found.name })} />
-          <Field label="Place">
-            <Select
-              ariaLabel="Place"
-              width={190}
-              value={s.placeId === 'typed' || PLACES.some((p) => p.id === s.placeId) ? s.placeId : 'typed'}
-              onChange={(placeId) => {
-                const p = PLACES.find((x) => x.id === placeId)
-                s.patch(p ? { placeId, lat: p.lat, lon: p.lon, placeName: '' } : { placeId, placeName: '' })
-              }}
-              options={placeOptions}
-            />
+          <PlaceSearch at={centre} onFound={(found) => s.patch({ lat: found.lat, lon: found.lon, placeName: found.name })} />
+          <Field label="Name" hint="For the titles of the files.">
+            <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
           </Field>
-          {s.placeId === 'typed' && (
-            <>
-              <Field label="Name" hint="For the titles of the files.">
-                <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
-              </Field>
-              <Field label="Latitude" hint="Of the map's middle. North is positive.">
-                <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 85 && s.patch({ lat })} min={-85} max={85} step={0.01} decimals={4} unit="°" />
-              </Field>
-              <Field label="Longitude" hint="East is positive.">
-                <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.01} decimals={4} unit="°" />
-              </Field>
-            </>
-          )}
+          <Field label="Latitude" hint="Of the map's middle. North is positive.">
+            <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 85 && s.patch({ lat })} min={-85} max={85} step={0.01} decimals={4} unit="°" />
+          </Field>
+          <Field label="Longitude" hint="East is positive.">
+            <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.01} decimals={4} unit="°" />
+          </Field>
           <Field label="Across" hint="How much land the map shows, left to right.">
             <NumberInput ariaLabel="Across" value={s.across / 1000} onChange={(v) => s.patch({ across: v * 1000 })} min={0.5} max={500} step={0.5} decimals={1} unit="km" />
           </Field>

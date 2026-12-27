@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useChosenFont } from '../../app/fonts'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { PlaceSearch } from '../../app/PlaceSearch'
+import { rememberPlace } from '../../app/usedPlaces'
 import { fileBase } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
@@ -54,8 +55,7 @@ interface Where {
 }
 
 function whereOf(s: StarMapSettings): Where {
-  const place = s.placeId === 'typed' ? null : PLACES.find((p) => p.id === s.placeId)
-  return place ? { name: place.name, lat: place.lat, lon: place.lon, zone: place.zone } : { name: s.placeName.trim() || null, lat: s.lat, lon: s.lon, zone: s.zone }
+  return { name: s.placeName.trim() || null, lat: s.lat, lon: s.lon, zone: s.zone }
 }
 
 export function StarMapTool(): ReactNode {
@@ -66,10 +66,13 @@ export function StarMapTool(): ReactNode {
   /** said under the time zone after a search, while the zone is still the one the search took */
   const [zoneNote, setZoneNote] = useState<string | null>(null)
 
-  /** A place found by its address: where it is, its name for the chart, and the time zone it is most likely in. */
+  /**
+   * A place found by its address, or one used before: where it is, its name for the chart, and its
+   * time zone, the one it was used with or the one it is most likely in.
+   */
   const found = (place: FoundPlace): void => {
-    const guess = zoneFor(place, zonesOfCountry(place.country), PLACES)
-    s.patch({ placeId: 'typed', lat: place.lat, lon: place.lon, placeName: place.short, ...(guess ? { zone: guess.zone } : {}) })
+    const guess = place.zone && knownZone(place.zone) ? { zone: place.zone, from: null } : zoneFor(place, zonesOfCountry(place.country), PLACES)
+    s.patch({ lat: place.lat, lon: place.lon, placeName: place.short, ...(guess ? { zone: guess.zone } : {}) })
     setZoneNote(
       !guess
         ? 'The time zone could not be told from the place: check it.'
@@ -139,7 +142,10 @@ export function StarMapTool(): ReactNode {
           `${s.cut !== 'none' ? ' The red line is cut.' : ''} Stars from the HYG database (CC BY-SA 4.0), constellation lines by Marc van der Sluys (CC BY 4.0).`
       })
       const saved = await platform.saveFile({ title: 'Save the star map', defaultName: `${name}.svg`, filters: SVG_FILTER, data })
-      if (saved) setStatus({ tone: 'good', text: `Saved ${saved}` })
+      if (saved) {
+        rememberPlace({ name: s.placeName, lat: where.lat, lon: where.lon, zone: where.zone, chart: true })
+        setStatus({ tone: 'good', text: `Saved ${saved}` })
+      }
     } catch (e) {
       setStatus({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -148,7 +154,6 @@ export function StarMapTool(): ReactNode {
   const num = { factor: u.factor, unit: u.unit, decimals: u.decimals, step: u.step }
   const fine = { factor: u.factor, unit: u.unit, decimals: u.unit === 'in' ? 3 : 2, step: u.unit === 'in' ? 0.001 : 0.05 }
   const d = u.unit === 'in' ? 2 : 1
-  const placeOptions = [{ value: 'typed', label: 'Latitude and longitude' }, ...PLACES.map((p) => ({ value: p.id, label: `${p.name}, ${p.country}` }))]
   const tooFine = [s.smallest < minLine && 'the smallest stars', s.lines && s.lineWidth < minLine && 'the constellation lines'].filter(Boolean)
   const inputClass = 'h-7 rounded-md border border-line bg-field px-2 text-text outline-none focus:border-accent'
 
@@ -160,51 +165,29 @@ export function StarMapTool(): ReactNode {
             The night sky over a place at a moment, as a round chart: stars sized by brightness, constellation lines, and
             lines of text underneath. Nothing is looked up online, unless you search for a place.
           </p>
-          <PlaceSearch onFound={found} />
-          <Field label="Place">
+          <PlaceSearch at={where} onFound={found} />
+          <Field label="Name" hint="Goes in front of the latitude and longitude on the chart's line for the place.">
+            <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder="No name" />
+          </Field>
+          <Field label="Latitude" hint="North is positive, south negative.">
+            <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 90 && s.patch({ lat })} min={-90} max={90} step={0.01} decimals={2} unit="°" />
+          </Field>
+          <Field label="Longitude" hint="East is positive, west negative.">
+            <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.01} decimals={2} unit="°" />
+          </Field>
+          <Field label="Time zone">
             <Select
-              ariaLabel="Place"
+              ariaLabel="Time zone"
               width={190}
-              value={s.placeId === 'typed' || PLACES.some((p) => p.id === s.placeId) ? s.placeId : 'typed'}
-              onChange={(placeId) => {
-                const p = PLACES.find((x) => x.id === placeId)
-                // a place typed in starts from the one that was picked
-                s.patch(p ? { placeId } : { placeId, lat: where.lat, lon: where.lon, zone: where.zone, placeName: '' })
+              value={s.zone}
+              onChange={(zone) => {
+                s.patch({ zone })
                 setZoneNote(null)
               }}
-              options={placeOptions}
+              options={(ZONES.includes(s.zone) ? ZONES : [s.zone, ...ZONES]).map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
             />
           </Field>
-          {s.placeId === 'typed' ? (
-            <>
-              <Field label="Name" hint="Goes in front of the latitude and longitude on the chart's line for the place.">
-                <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder="No name" />
-              </Field>
-              <Field label="Latitude" hint="North is positive, south negative.">
-                <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 90 && s.patch({ lat })} min={-90} max={90} step={0.01} decimals={2} unit="°" />
-              </Field>
-              <Field label="Longitude" hint="East is positive, west negative.">
-                <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.01} decimals={2} unit="°" />
-              </Field>
-              <Field label="Time zone">
-                <Select
-                  ariaLabel="Time zone"
-                  width={190}
-                  value={s.zone}
-                  onChange={(zone) => {
-                    s.patch({ zone })
-                    setZoneNote(null)
-                  }}
-                  options={(ZONES.includes(s.zone) ? ZONES : [s.zone, ...ZONES]).map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
-                />
-              </Field>
-              {zoneNote && <Note tone="warn">{zoneNote}</Note>}
-            </>
-          ) : (
-            <p className="m-0 text-[12px] text-faint">
-              {describeLatLon(where.lat, where.lon)}, {where.zone.replace(/_/g, ' ')}
-            </p>
-          )}
+          {zoneNote && <Note tone="warn">{zoneNote}</Note>}
           <Field label="Date">
             <input type="date" aria-label="Date" value={s.date} min="1000-01-01" max="3000-12-31" onChange={(e) => s.patch({ date: e.target.value })} className={inputClass} />
           </Field>

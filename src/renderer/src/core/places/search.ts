@@ -22,6 +22,8 @@ export interface FoundPlace {
   lon: number
   /** the country as two capital letters, or '' when the server did not say */
   country: string
+  /** its time zone, which only a place used before can bring: a search does not say it */
+  zone?: string
 }
 
 /** Countries that write the house number before the street. */
