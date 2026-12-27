@@ -200,9 +200,13 @@ function batchFileName(name: unknown): string {
   return name
 }
 
-/** Map data kept on disk: elevations for good, streets for a month. */
-const MAP_KEEP_DAYS = { streets: 30, elevation: 3650 }
-let streetsQueue: Promise<unknown> = Promise.resolve()
+/** Map data kept on disk: elevations for good, streets and the places an address stands for a month. */
+const MAP_KEEP_DAYS = { streets: 30, elevation: 3650, address: 30 }
+/** The servers that are asked one question at a time, and how long to leave between two, in milliseconds. */
+const ONE_AT_A_TIME: Partial<Record<MapRequest['kind'], { wait: number; last: Promise<unknown> }>> = {
+  streets: { wait: 0, last: Promise.resolve() },
+  address: { wait: 1000, last: Promise.resolve() }
+}
 
 async function fetchMap(request: unknown): Promise<Uint8Array> {
   const f = mapFetch(request as MapRequest)
@@ -214,6 +218,7 @@ async function fetchMap(request: unknown): Promise<Uint8Array> {
   } catch {
     // not kept yet
   }
+  const server = kind === 'address' ? 'search server' : 'map server'
   const ask = async (): Promise<Uint8Array> => {
     let answer: Response
     try {
@@ -223,19 +228,20 @@ async function fetchMap(request: unknown): Promise<Uint8Array> {
         headers: { 'User-Agent': `LaserTools/${app.getVersion()} (desktop app)`, ...(f.body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }
       })
     } catch {
-      throw new Error('The map server could not be reached. Is the computer online?')
+      throw new Error(`The ${server} could not be reached. Is the computer online?`)
     }
-    if (answer.status === 429 || answer.status === 504) throw new Error('The map server is busy just now. Try again in a minute.')
-    if (!answer.ok) throw new Error(`The map server answered ${answer.status}.`)
+    if (answer.status === 429 || answer.status === 504) throw new Error(`The ${server} is busy just now. Try again in a minute.`)
+    if (!answer.ok) throw new Error(`The ${server} answered ${answer.status}.`)
     const bytes = new Uint8Array(await answer.arrayBuffer())
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, bytes)
     return bytes
   }
-  if (kind !== 'streets') return ask()
-  // the street server asks for one question at a time
-  const turn = streetsQueue.then(ask, ask)
-  streetsQueue = turn.catch(() => undefined)
+  const queue = ONE_AT_A_TIME[kind]
+  if (!queue) return ask()
+  // the street and search servers ask for one question at a time, the search server for a pause between two
+  const turn = queue.last.then(ask, ask)
+  queue.last = turn.catch(() => undefined).then(() => new Promise((done) => setTimeout(done, queue.wait)))
   return turn
 }
 

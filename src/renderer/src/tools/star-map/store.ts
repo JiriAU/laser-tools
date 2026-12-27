@@ -8,6 +8,8 @@ export interface StarMapSettings {
   placeId: string
   lat: number
   lon: number
+  /** what a place typed in is called on the chart, as it was found by its address or typed; '' for none */
+  placeName: string
   /** time zone of a place typed in */
   zone: string
   /** as YYYY-MM-DD and HH:MM, on the clocks of the place */
@@ -47,6 +49,7 @@ export const STAR_MAP_DEFAULTS: StarMapSettings = {
   placeId: homePlace(zone).id,
   lat: homePlace(zone).lat,
   lon: homePlace(zone).lon,
+  placeName: '',
   zone: zone || 'Australia/Sydney',
   date: `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}`,
   time: '21:00',

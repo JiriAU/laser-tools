@@ -63,13 +63,15 @@ export type DataFile = 'materials' | 'fonts' | 'tag-templates' | 'hinges'
 /** A folder the user chose to save a batch of files into. The id stands for it until the app closes. */
 /**
  * Map data fetched over the internet by the app itself: the streets of a box
- * of the earth from OpenStreetMap (an Overpass server), or one tile of
- * elevations (Terrain Tiles on AWS, terrarium PNG). Answers are kept on disk,
- * so the same place is not asked for twice.
+ * of the earth from OpenStreetMap (an Overpass server), one tile of
+ * elevations (Terrain Tiles on AWS, terrarium PNG), or the places an address
+ * or a name may stand for (a Photon search server). Answers are kept on disk,
+ * so the same thing is not asked for twice.
  */
 export type MapRequest =
   | { kind: 'streets'; south: number; west: number; north: number; east: number }
   | { kind: 'elevation'; z: number; x: number; y: number }
+  | { kind: 'address'; text: string }
 
 export interface ChosenFolder {
   id: string

@@ -10,6 +10,8 @@ export interface StreetMapSettings {
   placeId: string
   lat: number
   lon: number
+  /** what a place given by latitude and longitude is called, as it was found by its address or typed; '' for none */
+  placeName: string
   /** metres from the centre to the map's edge */
   radius: number
   shape: MapShape
@@ -30,6 +32,7 @@ export const STREET_MAP_SETTINGS: StreetMapSettings = {
   placeId: 'sydney-australia',
   lat: -33.87,
   lon: 151.21,
+  placeName: '',
   radius: 1000,
   shape: 'circle',
   width: 100,

@@ -7,6 +7,8 @@ export interface TopoSettings {
   placeId: string
   lat: number
   lon: number
+  /** what a place given by latitude and longitude is called, as it was found by its address or typed; '' for none */
+  placeName: string
   /** metres on the ground across the map */
   across: number
   frame: TopoFrame
@@ -32,6 +34,7 @@ export const TOPO_SETTINGS: TopoSettings = {
   placeId: 'typed',
   lat: -33.73,
   lon: 150.31,
+  placeName: '',
   across: 8000,
   frame: 'rectangle',
   width: 200,

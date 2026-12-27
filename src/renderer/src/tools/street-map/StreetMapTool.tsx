@@ -2,7 +2,8 @@ import { ArrowRight, CloudDownload, Download, FolderOpen } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { useApp } from '../../app/appStore'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
-import { fileOf } from '../../app/toolProject'
+import { PlaceSearch } from '../../app/PlaceSearch'
+import { fileBase, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { StreetMapJob } from '../../background/jobs'
@@ -67,26 +68,16 @@ function mapGroup(map: StreetMap, cutOut: boolean): FlatGroup {
   return { type: 'group', children }
 }
 
-/** "-33.8688, 151.2093" as copied from a map site. */
-function parseLatLon(text: string): { lat: number; lon: number } | null {
-  const m = /(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/.exec(text)
-  if (!m) return null
-  const lat = Number(m[1])
-  const lon = Number(m[2])
-  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null
-}
-
 export function StreetMapTool(): ReactNode {
   const s = useStreetMap()
   const held = useStreetData()
   const u = useAppUnits()
   const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
   const [busy, setBusy] = useState<'fetch' | 'use' | null>(null)
-  const [pasted, setPasted] = useState('')
 
   const place = s.placeId === 'typed' ? null : PLACES.find((p) => p.id === s.placeId)
   const centre = place ? { lat: place.lat, lon: place.lon } : { lat: s.lat, lon: s.lon }
-  const name = place ? place.name : describeLatLon(centre.lat, centre.lon)
+  const name = place ? place.name : s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
   const street = held.street
   const wanted = boxAround(centre, s.radius * (s.shape === 'rectangle' ? Math.max(1, s.height / s.width) : 1))
   const covered = !street?.box || (street.box.south <= wanted.south && street.box.north >= wanted.north && street.box.west <= wanted.west && street.box.east >= wanted.east)
@@ -171,7 +162,7 @@ export function StreetMapTool(): ReactNode {
   const save = async (): Promise<void> => {
     setMessage(null)
     try {
-      const fileName = `street map ${name.replace(/[°,\\/:*?"<>|]/g, '')}.svg`
+      const fileName = `street map ${fileBase(name.replace(/[°,]/g, ''), 'place')}.svg`
       const saved = await platform.saveFile({ title: 'Save the street map', defaultName: fileName, filters: SVG_FILTER, data: fileText() })
       if (saved) setMessage({ tone: 'good', text: `Saved ${saved}` })
     } catch (e) {
@@ -204,6 +195,7 @@ export function StreetMapTool(): ReactNode {
     <div className="flex h-full min-h-0">
       <ToolPanel side="left" label="Street map">
         <PanelSection id="street-map.place" title="1. The place">
+          <PlaceSearch onFound={(found) => s.patch({ placeId: 'typed', lat: found.lat, lon: found.lon, placeName: found.name })} />
           <Field label="Place">
             <Select
               ariaLabel="Place"
@@ -211,24 +203,15 @@ export function StreetMapTool(): ReactNode {
               value={s.placeId === 'typed' || PLACES.some((p) => p.id === s.placeId) ? s.placeId : 'typed'}
               onChange={(placeId) => {
                 const p = PLACES.find((x) => x.id === placeId)
-                s.patch(p ? { placeId, lat: p.lat, lon: p.lon } : { placeId })
+                s.patch(p ? { placeId, lat: p.lat, lon: p.lon, placeName: '' } : { placeId, placeName: '' })
               }}
               options={placeOptions}
             />
           </Field>
           {s.placeId === 'typed' && (
             <>
-              <Field label="Paste" hint="Latitude and longitude as a map site gives them, such as -33.8568, 151.2153.">
-                <TextInput
-                  ariaLabel="Paste latitude and longitude"
-                  value={pasted}
-                  onChange={(text) => {
-                    setPasted(text)
-                    const at = parseLatLon(text)
-                    if (at) s.patch(at)
-                  }}
-                  placeholder="-33.8568, 151.2153"
-                />
+              <Field label="Name" hint="For the name and the title of the file.">
+                <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
               </Field>
               <Field label="Latitude" hint="North is positive, south negative.">
                 <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 90 && s.patch({ lat })} min={-90} max={90} step={0.001} decimals={5} unit="°" />

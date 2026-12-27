@@ -2,9 +2,12 @@ import { Download } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { useChosenFont } from '../../app/fonts'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { PlaceSearch } from '../../app/PlaceSearch'
+import { fileBase } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { StarMapJob } from '../../background/jobs'
+import { type FoundPlace, zoneFor, zonesOfCountry } from '../../core/places/search'
 import type { StarMap, StarMapOptions } from '../../core/starmap/chart'
 import { PLACES, describeLatLon } from '../../core/starmap/places'
 import { type ClockTime, clockToUtc, knownZone } from '../../core/starmap/time'
@@ -52,7 +55,7 @@ interface Where {
 
 function whereOf(s: StarMapSettings): Where {
   const place = s.placeId === 'typed' ? null : PLACES.find((p) => p.id === s.placeId)
-  return place ? { name: place.name, lat: place.lat, lon: place.lon, zone: place.zone } : { name: null, lat: s.lat, lon: s.lon, zone: s.zone }
+  return place ? { name: place.name, lat: place.lat, lon: place.lon, zone: place.zone } : { name: s.placeName.trim() || null, lat: s.lat, lon: s.lon, zone: s.zone }
 }
 
 export function StarMapTool(): ReactNode {
@@ -60,6 +63,21 @@ export function StarMapTool(): ReactNode {
   const u = useAppUnits()
   const minLine = useTumbler((t) => t.output.minLine)
   const [status, setStatus] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  /** said under the time zone after a search, while the zone is still the one the search took */
+  const [zoneNote, setZoneNote] = useState<string | null>(null)
+
+  /** A place found by its address: where it is, its name for the chart, and the time zone it is most likely in. */
+  const found = (place: FoundPlace): void => {
+    const guess = zoneFor(place, zonesOfCountry(place.country), PLACES)
+    s.patch({ placeId: 'typed', lat: place.lat, lon: place.lon, placeName: place.short, ...(guess ? { zone: guess.zone } : {}) })
+    setZoneNote(
+      !guess
+        ? 'The time zone could not be told from the place: check it.'
+        : guess.from
+          ? `The time zone is that of ${guess.from}, the nearest town the app knows. Check it if the place is near where the time changes.`
+          : null
+    )
+  }
 
   const where = whereOf(s)
   const clock = clockOf(s.date, s.time)
@@ -108,7 +126,7 @@ export function StarMapTool(): ReactNode {
     setStatus(null)
     try {
       const { page } = map
-      const name = `star map ${where.name ?? describeLatLon(where.lat, where.lon).replace(/[°,]/g, '')} ${s.date}`
+      const name = `star map ${fileBase(where.name ?? describeLatLon(where.lat, where.lon).replace(/[°,]/g, ''), 'place')} ${s.date}`
       const data = serializeSvg(map.group, {
         widthMm: page.width,
         heightMm: page.height,
@@ -140,8 +158,9 @@ export function StarMapTool(): ReactNode {
         <PanelSection id="star-map.when" title="1. When and where">
           <p className="m-0 text-[12.5px] leading-snug text-muted">
             The night sky over a place at a moment, as a round chart: stars sized by brightness, constellation lines, and
-            lines of text underneath. Nothing is looked up online.
+            lines of text underneath. Nothing is looked up online, unless you search for a place.
           </p>
+          <PlaceSearch onFound={found} />
           <Field label="Place">
             <Select
               ariaLabel="Place"
@@ -150,13 +169,17 @@ export function StarMapTool(): ReactNode {
               onChange={(placeId) => {
                 const p = PLACES.find((x) => x.id === placeId)
                 // a place typed in starts from the one that was picked
-                s.patch(p ? { placeId } : { placeId, lat: where.lat, lon: where.lon, zone: where.zone })
+                s.patch(p ? { placeId } : { placeId, lat: where.lat, lon: where.lon, zone: where.zone, placeName: '' })
+                setZoneNote(null)
               }}
               options={placeOptions}
             />
           </Field>
           {s.placeId === 'typed' ? (
             <>
+              <Field label="Name" hint="Goes in front of the latitude and longitude on the chart's line for the place.">
+                <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder="No name" />
+              </Field>
               <Field label="Latitude" hint="North is positive, south negative.">
                 <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 90 && s.patch({ lat })} min={-90} max={90} step={0.01} decimals={2} unit="°" />
               </Field>
@@ -164,8 +187,18 @@ export function StarMapTool(): ReactNode {
                 <NumberInput ariaLabel="Longitude" value={s.lon} onChange={(lon) => Math.abs(lon) <= 180 && s.patch({ lon })} min={-180} max={180} step={0.01} decimals={2} unit="°" />
               </Field>
               <Field label="Time zone">
-                <Select ariaLabel="Time zone" width={190} value={s.zone} onChange={(zone) => s.patch({ zone })} options={(ZONES.includes(s.zone) ? ZONES : [s.zone, ...ZONES]).map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))} />
+                <Select
+                  ariaLabel="Time zone"
+                  width={190}
+                  value={s.zone}
+                  onChange={(zone) => {
+                    s.patch({ zone })
+                    setZoneNote(null)
+                  }}
+                  options={(ZONES.includes(s.zone) ? ZONES : [s.zone, ...ZONES]).map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
+                />
               </Field>
+              {zoneNote && <Note tone="warn">{zoneNote}</Note>}
             </>
           ) : (
             <p className="m-0 text-[12px] text-faint">

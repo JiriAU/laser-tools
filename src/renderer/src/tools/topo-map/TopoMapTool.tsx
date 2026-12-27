@@ -2,6 +2,7 @@ import { CloudDownload, Download } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { PlaceSearch } from '../../app/PlaceSearch'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { TopoJob } from '../../background/jobs'
@@ -15,7 +16,7 @@ import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
 import { TERRAIN_CREDIT, decodeTerrarium, planTiles, sampleGrid } from '../../core/topo/terrain'
 import type { TopoFrame, TopoMap } from '../../core/topo/topo'
 import { errorText, platform } from '../../platform'
-import { Button, Field, Note, NumberInput, Readout, Segmented, Select, Toggle } from '../../ui/controls'
+import { Button, Field, Note, NumberInput, Readout, Segmented, Select, TextInput, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { Stack3D, type Stackable } from '../layered-art/Stack3D'
 import { GRID, sampleData } from './data'
@@ -85,7 +86,7 @@ export function TopoMapTool(): ReactNode {
   const thickness = material ? material.thickness : s.thickness
   const place = s.placeId === 'typed' ? null : PLACES.find((p) => p.id === s.placeId)
   const centre = place ? { lat: place.lat, lon: place.lon } : { lat: s.lat, lon: s.lon }
-  const name = place ? place.name : describeLatLon(centre.lat, centre.lon)
+  const name = place ? place.name : s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
   const height = s.frame === 'circle' ? s.width : s.height
   const down = (s.across * height) / s.width
   const key = `${centre.lat.toFixed(5)} ${centre.lon.toFixed(5)} ${Math.round(s.across)} ${Math.round(down)}`
@@ -179,6 +180,7 @@ export function TopoMapTool(): ReactNode {
     <div className="flex h-full min-h-0">
       <ToolPanel side="left" label="Topographic map">
         <PanelSection id="topo-map.place" title="1. The place">
+          <PlaceSearch onFound={(found) => s.patch({ placeId: 'typed', lat: found.lat, lon: found.lon, placeName: found.name })} />
           <Field label="Place">
             <Select
               ariaLabel="Place"
@@ -186,13 +188,16 @@ export function TopoMapTool(): ReactNode {
               value={s.placeId === 'typed' || PLACES.some((p) => p.id === s.placeId) ? s.placeId : 'typed'}
               onChange={(placeId) => {
                 const p = PLACES.find((x) => x.id === placeId)
-                s.patch(p ? { placeId, lat: p.lat, lon: p.lon } : { placeId })
+                s.patch(p ? { placeId, lat: p.lat, lon: p.lon, placeName: '' } : { placeId, placeName: '' })
               }}
               options={placeOptions}
             />
           </Field>
           {s.placeId === 'typed' && (
             <>
+              <Field label="Name" hint="For the titles of the files.">
+                <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
+              </Field>
               <Field label="Latitude" hint="Of the map's middle. North is positive.">
                 <NumberInput ariaLabel="Latitude" value={s.lat} onChange={(lat) => Math.abs(lat) <= 85 && s.patch({ lat })} min={-85} max={85} step={0.01} decimals={4} unit="°" />
               </Field>

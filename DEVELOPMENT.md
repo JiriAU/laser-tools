@@ -54,7 +54,7 @@ Work that can take more than a frame (about 16 ms) on a large design or photo be
 
 ```
 src/main, src/preload      Electron shell: window, file dialogs, project files, recent list, presets and data files, updates
-src/shared                 the bridge between the two, as types; the update states and texts
+src/shared                 the bridge between the two, as types; what the app fetches over the internet and from where (map.ts); the update states and texts
 src/renderer/src/core      calculations, no interface code
   geometry/                tumbler profile, machine model, the four mappings, pattern layouts, keep-out zones,
                            size sets (sizeSet.ts: one design moved to another tumbler)
@@ -92,6 +92,7 @@ src/renderer/src/core      calculations, no interface code
   genart/                  single generated pieces: mandalas, spirograph curves, mazes, Celtic knots, and the outputs they share
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
   starmap/                 the sky for a place and moment: the star list, clock times and time zones, places, the chart
+  places/                  places found by an address or a name: a Photon server's answer read, latitude and longitude as text, the likely time zone
   proof/                   proof pictures: where the camera stands, sheets of views, the timing of a clip
   video/                   writing MP4 and WebM files around encoded video
 src/renderer/src/tools     one folder per tool
@@ -130,7 +131,7 @@ src/renderer/src/tools     one folder per tool
   kerf-gauge/              the kerf test and fit gauge
 src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art) are worked out there, off the window's thread
 src/renderer/src/ui        shared controls, the menu, the dialog, the side panel and the flat preview
-src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts)
+src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts, the search for a place)
 tests/                     unit tests for everything under core, for project files (every tool's, in toolProject.test.ts) and for updates
 scripts/                   the smoke check, the speed check, the release command, the update trial, and scripts that make the app icon, the test font, the star map's star list and the third-party notices
 ```

@@ -33,5 +33,5 @@ export const topoProject = settingsProject<TopoSettings>({
   choices: { frame: { rectangle: true, circle: true }, view: { flat: true, '3d': true } },
   toFile: withMaterial,
   pieces: [heights],
-  name: (s) => `topo map ${s.placeId === 'typed' ? `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}` : s.placeId.replace(/-/g, ' ')}`
+  name: (s) => `topo map ${s.placeId === 'typed' ? s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}` : s.placeId.replace(/-/g, ' ')}`
 })

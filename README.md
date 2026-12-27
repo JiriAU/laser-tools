@@ -497,11 +497,20 @@ A recording as a waveform to engrave or cut out: a voice message, a song, a baby
 
 The saved SVG holds black shapes to engrave and, when cut out, one red line. Text and code stay engraved, so they can be moved apart from a cut piece in xTool Studio.
 
+## Finding a place for a map
+
+The three map tools (Topographic map, Star map and Street map) each have a search box above the list of towns. Type an address, a town or a landmark and press Search or Enter: the likeliest place is taken straight away, and the others that were found are listed under it to pick instead. A latitude and longitude pasted from a map site, such as -33.8568, 151.2153, is taken as it is, without asking anybody.
+
+- Search sends what you typed to the Photon search server that komoot runs on OpenStreetMap data, and only when Search or Enter is pressed, never while typing. Its operators allow occasional searches and do not promise that it is there; when it cannot be reached, pick a town from the list or give a latitude and longitude.
+- Each answer is kept on the computer for a month, so the same search is not sent twice.
+- A place that was found has a name, which can be changed. It goes into the names and titles of the files, and on the star map into the line for the place.
+- The star map also needs the time zone of the place. A country with one time zone gives it; elsewhere the zone of the nearest town the app knows is taken, and the tool asks you to check it.
+
 ## Topographic map
 
 The landscape of a place as contour layers to cut and stack: each layer is the land above a height, the lowest a full base.
 
-- **The place**: pick a town or give a latitude and longitude, and how much land the map shows across. "Fetch the heights" fetches elevation tiles over the internet from Terrain Tiles on AWS, open data gathered from SRTM, GMTED2010 and national surveys; the tiles are kept on the computer. "Try sample hills" works offline.
+- **The place**: search for an address or a name (see above), pick a town or give a latitude and longitude, and how much land the map shows across. "Fetch the heights" fetches elevation tiles over the internet from Terrain Tiles on AWS, open data gathered from SRTM, GMTED2010 and national surveys; the tiles are kept on the computer. "Try sample hills" works offline.
 - **Size and layers**: a rectangle or a circle, its size, and the number of layers (the base included). The layers are spread evenly between the area's lowest and highest ground, or between heights you give. Smoothing calms small bumps, and islands and lakes smaller than a set area are left out.
 - **What it says**: the heights, the metres each layer stands for, the scale, and how many times steeper the stack is than the land at that scale (each layer's height is the material thickness, so thick sheets and many layers make steep hills).
 - **Files**: one SVG a layer, "topo layer 01 of 10.svg" up, with the outline of the layer above scored on it to glue by, and the layer's number scored where the next layer hides it. The 3D view shows the stack before cutting.
@@ -511,7 +520,7 @@ The landscape of a place as contour layers to cut and stack: each layer is the l
 
 The night sky over a place at a moment, as a round chart to engrave: the night of a wedding, a birth, a first meeting.
 
-- **When and where**: pick a place from the list (about 140 cities and towns, Australian ones first) or type a latitude, a longitude and a time zone. The date and time are on the clocks of that place; summer time comes from the computer's own time-zone tables. Nothing is looked up online.
+- **When and where**: search for an address or a name (see above), pick a place from the list (about 140 cities and towns, Australian ones first) or type a latitude, a longitude and a time zone. The date and time are on the clocks of that place; summer time comes from the computer's own time-zone tables. Nothing is looked up online unless you search for a place.
 - **Stars**: every star down to the faintest magnitude set (5 at first; 6.5, all the eye sees on a dark night, at most), as dots sized by brightness between the smallest and the largest size. A star whose dot would touch the ring is left out.
 - **Projection**: "True shapes" keeps every constellation its own shape and draws those near the horizon larger. "Even heights" keeps the distance from the middle in step with the height in the sky, so the edge is not enlarged, but shapes there are drawn wider along the edge than they are.
 - **Lines and names**: constellation lines stop a little short of each star. Constellation names and the names of the brightest stars (brighter than magnitude 1.5) go where they fit, and lines and stars make room round them. N, E, S and W go round the edge: as on any chart of the sky seen from below, east is on the left.
@@ -527,7 +536,7 @@ Star data: the HYG database v4.0 by David Nash (astronexus.com), CC BY-SA 4.0, a
 
 The streets of a place from OpenStreetMap, main roads wider than side streets, in a circle, a rectangle, a heart or an outline of your own, for coasters, frames and tumblers.
 
-- **The place**: pick a town from the list, or give a latitude and longitude (paste them as a map site shows them), and how far the map reaches on the ground. "Fetch the streets" asks OpenStreetMap's public Overpass server over the internet; no other tool goes online so far, and this one only when the button is pressed. Each answer is kept on the computer for a month, so the same place is not fetched twice. Without the internet, try the sample town, or open map data saved from Overpass (JSON with geometry).
+- **The place**: search for an address or a name (see above), pick a town from the list, or give a latitude and longitude, and how far the map reaches on the ground. "Fetch the streets" asks OpenStreetMap's public Overpass server over the internet, and only when the button is pressed. Each answer is kept on the computer for a month, so the same place is not fetched twice. Without the internet, try the sample town, or open map data saved from Overpass (JSON with geometry).
 - **Shape and size**: circle, rectangle, heart, or a closed outline from an SVG file, its width, a border ring engraved round the edge, and whether to cut the shape out.
 - **Streets**: a line width for each kind of street, from motorways down to paths (0 leaves a kind out), rivers and railways; lakes and wide rivers, and parks and woods, as filled areas in greys of their own, so they can be engraved lighter. Either the streets are engraved, or they stand and the ground round them is engraved.
 - **Save**: one SVG file, or hand it to the tumbler tool as a design. Drawing a large map is done in the background.

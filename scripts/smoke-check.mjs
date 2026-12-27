@@ -11,6 +11,7 @@
 //           on Linux without a screen: xvfb-run -a npm run smoke
 //       or: node scripts/smoke-check.mjs "dist/win-unpacked/Laser Tools.exe"
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
@@ -41,6 +42,23 @@ const args = [
   '--disable-renderer-backgrounding',
   '--disable-backgrounding-occluded-windows'
 ]
+
+// The search for a place asks a server on the internet. Answers to three questions are put where the app keeps
+// the answers it got, so that the search runs here as it does with the internet, without asking anybody.
+const keptAnswer = (key, body) => {
+  mkdirSync(join(profile, 'map-cache'), { recursive: true })
+  writeFileSync(join(profile, 'map-cache', `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.bin`), JSON.stringify(body))
+}
+const found = (lon, lat, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties })
+keptAnswer('address smoke town', {
+  type: 'FeatureCollection',
+  features: [
+    found(150.3119, -33.7139, { name: 'Katoomba', type: 'city', state: 'New South Wales', country: 'Australia', countrycode: 'AU' }),
+    found(150.3115, -33.7146, { type: 'house', housenumber: '12', street: 'Katoomba Street', city: 'Katoomba', state: 'New South Wales', country: 'Australia', countrycode: 'AU' })
+  ]
+})
+keptAnswer('address smoke prague', { type: 'FeatureCollection', features: [found(14.4212, 50.0875, { name: 'Prague', type: 'city', country: 'Czechia', countrycode: 'CZ' })] })
+keptAnswer('address smoke nowhere', { type: 'FeatureCollection', features: [] })
 
 // A project to open, listed as a recent one so that no file dialog is needed. It leaves most
 // settings out, as a file from an older version would.
@@ -1507,6 +1525,47 @@ try {
   )
   await shot('tool-name-puzzle')
 
+  // The search for a place, in the street map: the likeliest place found is taken, another is picked from the list,
+  // a latitude and longitude is taken as it is, and a search that finds nothing says so.
+  const placeSearch = await evaluate(`(async () => {
+    ${TOOL('Streets')}
+    ${WAIT(500)}
+    const options = () => Array.from(document.querySelectorAll('[aria-label="Places found"] [role="option"]'))
+    const now = () => [document.querySelector('select[aria-label="Place"]').value, ${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
+    const search = async (text) => {
+      ${TYPE('Find a place', '__TEXT__').replace('"__TEXT__"', 'text')}
+      ${WAIT(100)}
+      ${BUTTON('Search')}.click()
+      ${WAIT(100)}
+      ${UNTIL(`${BUTTON('Search')}`)}
+      ${WAIT(200)}
+    }
+    await search('smoke town')
+    const first = now() + ' / ' + options().map((o) => o.getAttribute('aria-selected') + ':' + o.textContent).join(' / ')
+    options()[1].click()
+    ${WAIT(200)}
+    const second = now() + ' / ' + options().map((o) => o.getAttribute('aria-selected')).join(',')
+    await search('33.8568° S, 151.2153° E')
+    const pasted = now() + ' / ' + options().length
+    await search('smoke nowhere')
+    const nothing = (document.querySelector('[data-place-problem]')?.textContent ?? '') + ' / ' + now()
+    ${CHOOSE('Place', 'sydney-australia')}
+    ${WAIT(200)}
+    return [first, second, pasted, nothing, now()].join(' | ')
+  })()`)
+  check(
+    'a place is found by its address, picked from those found, or taken as a latitude and longitude',
+    placeSearch ===
+      [
+        'typed -33.7139 150.3119 Katoomba / true:KatoombaNew South Wales, Australia / false:12 Katoomba Street, KatoombaNew South Wales, Australia',
+        'typed -33.7146 150.3115 12 Katoomba Street, Katoomba / false,true',
+        'typed -33.8568 151.2153  / 0',
+        'Nothing was found for “smoke nowhere”. Try it with the town, or with fewer words. / typed -33.8568 151.2153 ',
+        'sydney-australia   '
+      ].join(' | '),
+    placeSearch
+  )
+
   // The street map: fetching goes through the app (offline here, so it must say so plainly), then the sample town drawn, as a heart, and saved with the OpenStreetMap credit.
   const streetMap = await evaluate(`(async () => {
     ${TOOL('Streets')}
@@ -1598,6 +1657,15 @@ try {
     return (document.querySelector('[role="status"]')?.textContent ?? '').startsWith('Heights fetched') ? 'yes' : 'no'
   })()`)
   if (topoLive === 'yes') await shot('tool-topo-live')
+  // the topographic map takes a place found by its address as well
+  const topoSearch = await evaluate(`(async () => {
+    ${TYPE('Find a place', 'smoke town')}
+    ${WAIT(100)}
+    ${BUTTON('Search')}.click()
+    ${UNTIL(`document.querySelector('input[aria-label="Place name"]')?.value === 'Katoomba'`)}
+    return [document.querySelector('select[aria-label="Place"]').value, ${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
+  })()`)
+  check('the topographic map takes a place found by its address', topoSearch === 'typed -33.7139 150.3119 Katoomba', topoSearch)
 
   // Cross-slot ornaments: a built-in star slotted twice, seen in 3D, and saved.
   const ornament = await evaluate(`(async () => {
@@ -1913,6 +1981,18 @@ try {
     ${CHOOSE('Time zone', 'Europe/Prague')}
     ${UNTIL(`about() === '779 stars over 50.08° N, 14.42° E on Friday 18 December 2026, 9:00 pm'`)}
     const typed = about()
+    // a place found by its address brings its name and its time zone: the only one of its country, or that of the nearest town the app knows
+    const zone = () => document.querySelector('select[aria-label="Time zone"]').value
+    ${TYPE('Find a place', 'smoke town')}
+    ${WAIT(100)}
+    ${BUTTON('Search')}.click()
+    ${UNTIL(`about().includes(' stars over Katoomba on ')`)}
+    const katoomba = [about().includes(' stars over Katoomba on '), zone(), document.body.textContent.includes('The time zone is that of ')].join(',')
+    ${TYPE('Find a place', 'smoke prague')}
+    ${WAIT(100)}
+    ${BUTTON('Search')}.click()
+    ${UNTIL(`about().includes(' stars over Prague on ')`)}
+    const prague = [about().includes(' stars over Prague on '), zone(), document.body.textContent.includes('The time zone is that of ')].join(',')
     ${CHOOSE('Place', 'sydney-australia')}
     toggle('Constellation names')
     toggle('Names of the brightest stars')
@@ -1930,14 +2010,14 @@ try {
       ${WAIT(250)}
       status = document.querySelector('section[data-section="star-map.save"] [role="status"]')?.textContent ?? ''
     }
-    return [sydney, drawn, typed, cut, status.startsWith('Saved ')].join('|')
+    return [sydney, drawn, typed, cut, status.startsWith('Saved '), katoomba, prague].join('|')
   })()`)
   const starFile = join(exportDir, 'star map Sydney 2026-12-18.svg')
   const starText = existsSync(starFile) ? readFileSync(starFile, 'utf8') : ''
   check(
-    'star map draws the sky for a place and moment, takes a typed latitude and longitude, and saves the chart with a cut line',
+    'star map draws the sky for a place and moment, takes a typed latitude and longitude and a place found by its address, and saves the chart with a cut line',
     starsMade.startsWith('863 stars over Sydney on Friday 18 December 2026, 9:00 pm|true|') &&
-      starsMade.endsWith('|true|true') &&
+      starsMade.endsWith('|true|true|true,Australia/Sydney,true|true,Europe/Prague,false') &&
       starsMade.split('|')[2] === '779 stars over 50.08° N, 14.42° E on Friday 18 December 2026, 9:00 pm' &&
       starText.includes('id="engrave"') &&
       starText.includes('id="cut"') &&

@@ -6,12 +6,22 @@
  * for fewer than 10,000 requests and under 1 GB a day, one at a time; the app
  * asks once per place and keeps the answer.
  * Elevations: Terrain Tiles on AWS (Mapzen/Tilezen), open data on Amazon S3.
+ * Addresses: the Photon search server komoot runs on OpenStreetMap data. Its
+ * terms (github.com/komoot/photon, "Demo server") allow projects that make
+ * very occasional searches, with no promise that it is there: the app asks
+ * only when the user presses Search, never while typing, one question at a
+ * time, and keeps the answer.
  */
 
 import type { MapRequest } from './api'
 
 export const OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium'
+export const SEARCH_URL = 'https://photon.komoot.io/api/'
+/** How many places a search asks for. */
+export const MOST_PLACES = 8
+/** The longest address a search takes, in characters. */
+export const LONGEST_ADDRESS = 200
 /** The largest box of streets asked for at once, in degrees each way. */
 export const MOST_DEGREES = 0.2
 
@@ -48,6 +58,12 @@ export function mapFetch(request: MapRequest): { url: string; method: 'GET' | 'P
     const n = 2 ** z
     if (![z, x, y].every((v) => Number.isInteger(v)) || z < 0 || z > 15 || x < 0 || y < 0 || x >= n || y >= n) throw new Error('That is not an elevation tile.')
     return { url: `${TERRAIN_URL}/${z}/${x}/${y}.png`, method: 'GET', key: `elevation ${z} ${x} ${y}` }
+  }
+  if (request && request.kind === 'address') {
+    const text = typeof request.text === 'string' ? request.text.trim().replace(/\s+/g, ' ') : ''
+    if (text.length < 2) throw new Error('Type an address or the name of a place first.')
+    if (text.length > LONGEST_ADDRESS) throw new Error('That is too long for an address.')
+    return { url: `${SEARCH_URL}?q=${encodeURIComponent(text)}&limit=${MOST_PLACES}&lang=en`, method: 'GET', key: `address ${text.toLowerCase()}` }
   }
   throw new Error('That is not map data the app fetches.')
 }
