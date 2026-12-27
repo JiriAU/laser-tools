@@ -1,4 +1,4 @@
-import { AudioLines, Baby, Boxes, Cog, Contrast, CupSoda, Flower, Globe, Grid3x3, Hexagon, Layers, LayoutGrid, LocateFixed, Map as MapIcon, Mountain, Package, PackageOpen, Presentation, Proportions, Puzzle, Ruler, Scissors, Shapes, Sparkles, Spline, SprayCan, SquaresSubtract, SquareUser, Stamp, Tags, TreePine } from 'lucide-react'
+import { AudioLines, Baby, Boxes, Cog, Contrast, CupSoda, Flower, Globe, Grid3x3, Hexagon, Layers, LayoutGrid, Map as MapIcon, Mountain, Package, PackageOpen, Presentation, Proportions, Puzzle, Ruler, Scissors, Shapes, Sparkles, Spline, SprayCan, SquaresSubtract, SquareUser, Stamp, Tags, TreePine } from 'lucide-react'
 import { type ToolDefinition, type ToolGroup, lazyProject, toolPart } from './tool'
 
 export type { ToolDefinition, ToolGroup } from './tool'
@@ -296,16 +296,6 @@ export const TOOLS: ToolDefinition[] = [
     icon: Puzzle,
     component: toolPart(() => import('../tools/puzzle-maker/PuzzleMakerTool'), 'PuzzleMakerTool'),
     project: lazyProject(() => import('../tools/puzzle-maker/project'), 'puzzleProject')
-  },
-  {
-    id: 'photo-placement',
-    group: 'workshop',
-    name: 'Photo placement',
-    short: 'Place',
-    description: 'Place artwork on an item of any shape from a phone photo of it, straightened and set to true size by a marker.',
-    icon: LocateFixed,
-    component: toolPart(() => import('../tools/photo-placement/PhotoPlacementTool'), 'PhotoPlacementTool'),
-    project: lazyProject(() => import('../tools/photo-placement/project'), 'placementProject')
   },
   {
     id: 'jig-layout',

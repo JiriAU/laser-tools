@@ -386,7 +386,7 @@ describe('the project of every tool', () => {
   })
 
   it('is there for all of them', async () => {
-    expect(TOOLS.length).toBe(31)
+    expect(TOOLS.length).toBe(30)
     for (const tool of TOOLS) {
       expect(tool.project.ready(), tool.id).toBeNull()
       const project = await tool.project.load()

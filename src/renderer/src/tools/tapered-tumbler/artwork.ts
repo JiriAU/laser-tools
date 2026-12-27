@@ -63,7 +63,7 @@ function looksLikeSvg(bytes: Uint8Array): boolean {
 }
 
 /** Reads an SVG or a picture as artwork. Throws, in words for the user, when it is neither or holds nothing to engrave. */
-export async function readArtworkFile(name: string, bytes: Uint8Array): Promise<LoadedArtwork> {
+async function readArtworkFile(name: string, bytes: Uint8Array): Promise<LoadedArtwork> {
   const id = `art-${nextId++}`
   const imageType = sniffImageType(bytes)
   if (imageType) {

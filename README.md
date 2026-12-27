@@ -1,6 +1,6 @@
 # Laser Tools
 
-A desktop app with helper tools for laser engraving and cutting. The first tool corrects artwork for tapered tumblers on a rotary, and can repeat a job for every name in a list. The others prepare photos, make patterns and generated art, cut outlines, inlays, layered art, stencils, monograms, signs and tags, stands, stackable crates, puzzles, sound wave art and star maps, place artwork on an item from a photo of it, lay out jigs, and measure the kerf of a material.
+A desktop app with helper tools for laser engraving and cutting. The first tool corrects artwork for tapered tumblers on a rotary, and can repeat a job for every name in a list. The others prepare photos, make patterns and generated art, cut outlines, inlays, layered art, stencils, monograms, signs and tags, stands, stackable crates, puzzles, sound wave art and star maps, lay out jigs, and measure the kerf of a material.
 
 ## Get the app
 
@@ -532,24 +532,6 @@ The streets of a place from OpenStreetMap, main roads wider than side streets, i
 - **Streets**: a line width for each kind of street, from motorways down to paths (0 leaves a kind out), rivers and railways; lakes and wide rivers, and parks and woods, as filled areas in greys of their own, so they can be engraved lighter. Either the streets are engraved, or they stand and the ground round them is engraved.
 - **Save**: one SVG file, or hand it to the tumbler tool as a design. Drawing a large map is done in the background.
 - **Licence**: OpenStreetMap data is under the Open Database Licence. Every file says "© OpenStreetMap contributors"; when selling maps, say it where they are shown too.
-
-## Photo placement
-
-For items of any shape, where a jig is not worth making: a slate, a cutting board, a piece of leather. Photograph the item from above with a marker of known size in the picture. The tool straightens the photo by the marker and sets it to true size, the artwork is placed on it, and the saved file carries the marker along as a guide, so that the artwork lands at the machine where it was put on the photo.
-
-1. **Marker**: four points at the corners of a rectangle of known size.
-   - **Marks scored by the laser**: the tool saves a file with a cross at each corner, a ring around the first and a smaller cross half way along each side. Fix a board or a sheet of card to the bed, score the file on it, and leave both the board and the file in xTool Studio where they are. The marks then say how large things are and also where the machine is.
-   - **A sheet or a card**: A4, A5 or US Letter paper, a bank card, or a rectangle of any size. The item lies on it or next to it. At the machine the sheet has to lie where it lay in the photo; marking two opposite corners of it with the laser head in xTool Studio puts its rectangle on the canvas.
-2. **Photo**: open it (JPG or PNG, as it was taken and not cropped) and drag the numbers 1 to 4 onto the marker's corners, clockwise, 1 on the ringed mark. Scroll to zoom in. The tool says how many millimetres of the item one pixel of the photo covers: nothing can be placed more exactly than a pixel or two.
-3. **Item**: for a thick item, enter how far its top lies above the marker and how high the camera was above it. The top of a thick item is nearer the lens, so it looks larger and pushed outward from the point under the camera: 18 mm of slate seen from 450 mm is out by 4 mm at 100 mm from that point. The tool works out where the camera was and undoes it. A photo taken at a slant shows by itself how high the camera was; one taken from straight above does not, and there the measured height is what counts: for that slate, 20 mm out in the height moves a point 100 mm from under the camera by about 0.2 mm. A thin item, or a marker that lies on top of the item, needs none of this.
-4. **Artwork**: an SVG or a picture. Drag it on the straightened photo, or type its place, width and turn. It can be shown dark, as on wood, or light, as on slate.
-5. **Save**: the artwork in its place, with the marker as a green guide. For laser marks, lay the file on the marks file in xTool Studio, green on blue, and set the green layer to be ignored; while the artwork lies between the marks the two files are the same size. For a sheet, lay the green outline on the rectangle marked around the sheet. The proof picture is the straightened photo with the artwork on it, to show a customer.
-
-The straightened view draws the marker in green where it should show. The corner marks always fit, since the photo is straightened by them; the small crosses half way along the sides are not used for that, so how well they fit shows how good the photo is. Phone lenses bend straight lines a little toward the edges of the picture, and that is not corrected: keep the marker and the item in the middle of the photo and take it from straight above.
-
-What xTool offers itself, read on support.xtool.com in December 2026: in xTool Studio the laser head can be moved to mark corners, which appear as a shape on the canvas, and a job can be framed. XCS also has Snapshot Preview for the S1, which lays a phone photo of the baseplate behind the canvas by four stickers; xTool states its accuracy for thin materials only. This tool adds thick items, any marker and a proof picture.
-
-Not tried on a machine: how exact the placing is in the end (the arithmetic is tested against a photo drawn by the same rules of perspective; a real lens and a hand-held phone are not), and that two files of the same size given the same X and Y in xTool Studio lie exactly on each other.
 
 ## Jig layout
 

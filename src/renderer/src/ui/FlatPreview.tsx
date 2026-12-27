@@ -30,8 +30,6 @@ export function FlatPreview(props: {
   hint?: string
   /** the colour of the sheet the drawing lies on, where it is not the usual paper */
   paper?: string
-  /** a picture under the drawing, such as a photo the drawing is laid on, in the drawing's millimetres */
-  backdrop?: { href: string; x: number; y: number; width: number; height: number }
   /**
    * Drawn over the drawing by the tool itself, such as handles to drag. `scale` is how many of the
    * drawing's millimetres one pixel of the screen takes, so that they can keep their size on the screen.
@@ -151,7 +149,6 @@ export function FlatPreview(props: {
           </text>
         )}
         <rect x={bounds.x - margin} y={bounds.y - margin} width={bounds.width + 2 * margin} height={bounds.height + 2 * margin} fill={props.paper ?? PAPER} />
-        {props.backdrop && <image href={props.backdrop.href} x={props.backdrop.x} y={props.backdrop.y} width={props.backdrop.width} height={props.backdrop.height} preserveAspectRatio="none" />}
         <g dangerouslySetInnerHTML={{ __html: markup }} />
         {props.overlay && size && props.overlay(Math.max(current.w / size.w, current.h / size.h))}
       </svg>

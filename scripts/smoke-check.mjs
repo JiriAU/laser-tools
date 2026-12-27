@@ -180,15 +180,6 @@ const EVERY_TOOL = [
   { tool: 'topo-map', short: 'Topo map', settings: { width: 201 }, pieces: { heights: hill } },
   { tool: 'ornament-maker', short: 'Ornament', settings: { height: 81, shape: 'artwork' }, pieces: { artwork: drawing('ornament.svg') } },
   { tool: 'puzzle-maker', short: 'Puzzle', settings: { width: 201 }, pieces: { picture: { name: 'grey.png', data: b64(greyPng(64, 48)) } } },
-  {
-    tool: 'photo-placement',
-    short: 'Place',
-    settings: { marksW: 241 },
-    pieces: {
-      photo: { sample: true, with: { points: [{ x: 300, y: 250 }, { x: 1300, y: 260 }, { x: 1290, y: 950 }, { x: 310, y: 940 }] } },
-      artwork: { ...drawing('wreath.svg'), with: { placement: { x: 100, y: 70, width: 40, turn: 5 } } }
-    }
-  },
   { tool: 'jig-layout', short: 'Jig', settings: { bedW: 401, shape: 'outline' }, pieces: { outline: { ...drawing('item.svg'), with: { width: 55 } } } },
   { tool: 'kerf-gauge', short: 'Kerf', settings: { thickness: 4 } }
 ].map((entry) => ({ ...entry, name: `Smoke all ${entry.tool}.etproj`, file: join(work, `Smoke all ${entry.tool}.etproj`) }))
@@ -780,7 +771,7 @@ try {
     const groups = [...document.querySelectorAll(rail + ' button[data-group]')].map((b) => b.dataset.group).join(',')
     document.querySelector(rail + ' button[data-group="workshop"]').click()
     ${WAIT(200)}
-    const folded = !document.querySelector(rail + ' button[data-tool-id="kerf-gauge"]') && document.querySelector(rail + ' button[data-group="workshop"]').textContent.includes('+3')
+    const folded = !document.querySelector(rail + ' button[data-tool-id="kerf-gauge"]') && document.querySelector(rail + ' button[data-group="workshop"]').textContent.includes('+2')
     document.querySelector(rail + ' button[data-group="workshop"]').click()
     ${WAIT(200)}
     const unfolded = !!document.querySelector(rail + ' button[data-tool-id="kerf-gauge"]')
@@ -2279,107 +2270,6 @@ try {
     JSON.stringify(pattern)
   )
   await shot('tool-pattern')
-
-  // Photo placement: the sample photo of a thick slate is straightened by the laser's marks, a corner is dragged off its
-  // mark and back with the mouse, the artwork is dragged to another place, and the three files are saved.
-  const FLAT = `document.querySelector('svg[aria-label="The straightened photo with the artwork on it"] image')`
-  const placeStart = await evaluate(`(async () => {
-    ${TOOL('Place')}
-    ${WAIT(500)}
-    document.querySelector('button[data-sample]').click()
-    ${UNTIL(FLAT)}
-    ${WAIT(300)}
-    const shown = document.querySelector('[data-placement-status]').textContent
-    const taken = ${READOUT('Photo taken')}
-    const pixel = ${READOUT('One pixel of the photo')}
-    // the chalk dot on the slate lies 140 mm across and 96 mm down from the first mark: it is found in the straightened
-    // picture, which only puts it there when the slate's 18 mm are allowed for
-    const im = ${FLAT}
-    const img = new Image()
-    img.src = im.getAttribute('href')
-    await img.decode()
-    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight
-    const g = c.getContext('2d'); g.drawImage(img, 0, 0)
-    const d = g.getImageData(0, 0, c.width, c.height).data
-    const area = { x: +im.getAttribute('x'), y: +im.getAttribute('y'), w: +im.getAttribute('width'), h: +im.getAttribute('height') }
-    // chalk is the lightest thing in the photo; looked for within 10 mm of where it should be, since a JPEG has stray light pixels elsewhere
-    let sx = 0, sy = 0, n = 0
-    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
-      const p = 4 * (y * c.width + x)
-      if (d[p] <= 228 || d[p + 1] <= 228 || d[p + 2] <= 220) continue
-      const mx = area.x + ((x + 0.5) / c.width) * area.w
-      const my = area.y + ((y + 0.5) / c.height) * area.h
-      if (Math.abs(mx - 140) < 10 && Math.abs(my - 96) < 10) { sx += mx; sy += my; n++ }
-    }
-    const dot = n ? [sx / n, sy / n] : [0, 0]
-    ${RADIO('Show', 'Photo')}.click()
-    ${UNTIL(`document.querySelector('g[data-corner="3"] circle')`)}
-    ${WAIT(300)}
-    const corners = document.querySelectorAll('g[data-corner]').length
-    const r = document.querySelector('g[data-corner="3"] circle').getBoundingClientRect()
-    return JSON.stringify({ shown, taken, pixel, dot, dots: n, corners, x: r.x + r.width / 2, y: r.y + r.height / 2 })
-  })()`).then(JSON.parse)
-  // the third corner, pulled up and to the left across the marker: the four no longer go round it
-  await drag(placeStart, { x: placeStart.x - 300, y: placeStart.y - 250 })
-  const placeMoved = await evaluate(`(async () => {
-    ${UNTIL(`document.querySelector('section[data-section="photo-placement.photo"]').textContent.includes('do not go round')`)}
-    const fault = document.querySelector('section[data-section="photo-placement.photo"]').textContent.includes('do not go round')
-    const r = document.querySelector('g[data-corner="3"] circle').getBoundingClientRect()
-    return JSON.stringify({ fault, x: r.x + r.width / 2, y: r.y + r.height / 2 })
-  })()`).then(JSON.parse)
-  await drag(placeMoved, placeStart)
-  const placeBack = await evaluate(`(async () => {
-    ${UNTIL(`!document.querySelector('section[data-section="photo-placement.photo"]').textContent.includes('do not go round')`)}
-    const mended = !document.querySelector('section[data-section="photo-placement.photo"]').textContent.includes('do not go round')
-    // the sample again, so that its numbers are exactly on the marks for what follows
-    ${BUTTON('Remove')}.click()
-    ${UNTIL(`document.querySelector('button[data-sample]')`)}
-    document.querySelector('button[data-sample]').click()
-    ${UNTIL(`${FLAT} && document.querySelector('g[data-artwork-frame]')`)}
-    ${WAIT(400)}
-    const r = document.querySelector('g[data-artwork-frame]').getBoundingClientRect()
-    return JSON.stringify({ mended, across: ${FIELD('Middle, across from corner 1')}, down: ${FIELD('Middle, down from corner 1')}, x: r.x + r.width / 2, y: r.y + r.height / 2 })
-  })()`).then(JSON.parse)
-  await drag(placeBack, { x: placeBack.x + 50, y: placeBack.y + 30 })
-  const placed = await evaluate(`(async () => {
-    ${UNTIL(`${FIELD('Middle, across from corner 1')} !== ${JSON.stringify(placeBack.across)}`)}
-    const across = ${FIELD('Middle, across from corner 1')}
-    const down = ${FIELD('Middle, down from corner 1')}
-    const status = () => document.querySelector('section[data-section="photo-placement.save"] [role="status"]')?.textContent ?? ''
-    const saved = []
-    for (const [button, ending] of [['Save the marks to score…', 'mm.svg'], ['Save the artwork in its place…', 'placed.svg'], ['Save a proof picture…', 'proof.png']]) {
-      Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === button).click()
-      for (let i = 0; i < 80 && !status().endsWith(ending); i++) { ${WAIT(250)} }
-      saved.push(status())
-    }
-    return JSON.stringify({ across, down, saved })
-  })()`).then(JSON.parse)
-  const placeFile = (name) => (existsSync(join(exportDir, name)) ? readFileSync(join(exportDir, name)) : null)
-  const marksSvg = placeFile('placement-marks-200x140mm.svg')?.toString('utf8') ?? ''
-  const placedSvg = placeFile('sample wreath placed.svg')?.toString('utf8') ?? ''
-  const placeProof = placeFile('sample wreath proof.png')
-  const movedBy = [Number(placed.across) - Number(placeBack.across), Number(placed.down) - Number(placeBack.down)]
-  check(
-    'photo placement straightens the sample photo by its marks and puts the top of the thick slate where it is',
-    /^\d+ × \d+ mm shown, at the top of the item 18\.0 mm up$/.test(placeStart.shown) && placeStart.taken === '4° off straight down' && placeStart.pixel === '0.22 mm on the item' &&
-      placeStart.dots > 20 && Math.abs(placeStart.dot[0] - 140) < 0.4 && Math.abs(placeStart.dot[1] - 96) < 0.4,
-    JSON.stringify(placeStart)
-  )
-  check(
-    'a corner is dragged with the mouse, and the artwork to its place',
-    placeStart.corners === 4 && placeMoved.fault && placeBack.mended && placeBack.across === '104' && placeBack.down === '72' &&
-      movedBy[0] > 15 && movedBy[0] < 40 && Math.abs(movedBy[1] / movedBy[0] - 0.6) < 0.06,
-    `${JSON.stringify(placeMoved)} ${JSON.stringify(placeBack)} ${JSON.stringify(placed)}`
-  )
-  check(
-    'the marks, the artwork in its place and a proof picture are saved',
-    placed.saved.join('|') === 'Saved placement-marks-200x140mm.svg|Saved sample wreath placed.svg|Saved sample wreath proof.png' &&
-      marksSvg.includes('width="222mm" height="162mm"') && marksSvg.includes('stroke="#0000ff"') && !marksSvg.includes('#00a651') &&
-      placedSvg.includes('<g id="guide"') && placedSvg.includes('stroke="#00a651"') && placedSvg.includes('<g id="artwork"') && placedSvg.includes('fill="#000000"') &&
-      !!placeProof && placeProof.readUInt32BE(16) > 300 && placeProof.readUInt32BE(20) > 300 && placeProof[25] === 6,
-    `${placed.saved.join('|')}; ${marksSvg.slice(0, 200)}; ${placedSvg.slice(0, 200)}; ${placeProof ? `${placeProof.readUInt32BE(16)}x${placeProof.readUInt32BE(20)}` : 'no proof'}`
-  )
-  await shot('tool-place')
 
   await evaluate(`(async () => {
     ${TOOL('Tumbler')}

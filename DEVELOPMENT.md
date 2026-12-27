@@ -92,7 +92,6 @@ src/renderer/src/core      calculations, no interface code
   genart/                  single generated pieces: mandalas, spirograph curves, mazes, Celtic knots, and the outputs they share
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
   starmap/                 the sky for a place and moment: the star list, clock times and time zones, places, the chart
-  placement/               a photo straightened by four marks, the camera behind it, thick items, artwork in its place, a sample photo
   proof/                   proof pictures: where the camera stands, sheets of views, the timing of a clip
   video/                   writing MP4 and WebM files around encoded video
 src/renderer/src/tools     one folder per tool
@@ -127,10 +126,9 @@ src/renderer/src/tools     one folder per tool
   puzzle-maker/            jigsaw puzzles over a picture
   sound-wave/              sound wave art: reading and playing a recording, picking the part to use
   star-map/                star maps
-  photo-placement/         artwork placed on an item of any shape from a photo of it
   jig-layout/              jigs for batches of flat items
   kerf-gauge/              the kerf test and fit gauge
-src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art, a straightened photo) are worked out there, off the window's thread
+src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art) are worked out there, off the window's thread
 src/renderer/src/ui        shared controls, the menu, the dialog, the side panel and the flat preview
 src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts)
 tests/                     unit tests for everything under core, for project files (every tool's, in toolProject.test.ts) and for updates

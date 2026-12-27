@@ -19,8 +19,6 @@ import { computeLayout, surfaceScale } from '../core/geometry'
 import type { LayoutInput } from '../core/geometry/layout'
 import { type LayerFiles, type Layered, type LayeredOptions, frontView, layerFiles, layered } from '../core/layered/layered'
 import { type SheetPattern, type SheetPatternInput, makeSheetPattern } from '../core/patterns'
-import type { Homography } from '../core/placement/homography'
-import { type Picture, straighten } from '../core/placement/straighten'
 import { regionBounds } from '../core/shape/region'
 import { type Inlay, type InlayColour, type InlayFileOptions, type InlayFiles, type InlayOptions, inlay, inlayFiles, inlayPreview } from '../core/shape/inlay'
 import type { BuiltIn, Mesh } from '../core/sliceform/mesh'
@@ -45,22 +43,6 @@ function fontOf(source: FontSource): TextFont {
 export interface StarMapJob {
   options: StarMapOptions
   font: Kept<FontSource> | null
-}
-
-export interface FlatPhotoJob {
-  photo: Kept<Picture>
-  top: Homography
-  area: Rect
-  perMm: number
-  /** the colour given to what the photo does not show */
-  paper: [number, number, number]
-}
-
-export interface FlatPhoto {
-  /** the straightened picture as a JPEG */
-  jpeg: Blob
-  width: number
-  height: number
 }
 
 export interface InlayJob {
@@ -186,28 +168,6 @@ export const JOBS = {
     return starMap(job.options, letter)
   },
 
-  async flatPhoto(job: Unkept<FlatPhotoJob>): Promise<FlatPhoto> {
-    const picture = straighten(job.photo, job.top, job.area, job.perMm)
-    // what the photo does not show is given the colour around it, so that a JPEG has no black in it
-    const d = picture.data
-    const [r, g, b] = job.paper
-    for (let p = 0; p < d.length; p += 4) {
-      if (d[p + 3] === 255) continue
-      const a = d[p + 3] / 255
-      d[p] = d[p] * a + r * (1 - a)
-      d[p + 1] = d[p + 1] * a + g * (1 - a)
-      d[p + 2] = d[p + 2] * a + b * (1 - a)
-      d[p + 3] = 255
-    }
-    const canvas = new OffscreenCanvas(picture.width, picture.height)
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('The picture could not be drawn.')
-    const pixels = new Uint8ClampedArray(d.length)
-    pixels.set(d)
-    ctx.putImageData(new ImageData(pixels, picture.width, picture.height), 0, 0)
-    return { jpeg: await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }), width: picture.width, height: picture.height }
-  },
-
   inlay(job: Unkept<InlayJob>): InlayMade {
     const made = inlay(job.colours, job.options)
     return { made, files: inlayFiles(made, job.files), whole: inlayPreview(made, job.numbers), bounds: regionBounds(made.pocket) ?? made.page }
@@ -243,15 +203,13 @@ export type JobInput<N extends JobName> = N extends 'nest'
   ? BoxJob
   : N extends 'starMap'
   ? StarMapJob
-  : N extends 'flatPhoto'
-    ? FlatPhotoJob
-    : N extends 'inlay'
-      ? InlayJob
-      : N extends 'layered'
-        ? LayeredJob
-        : N extends 'pattern'
-          ? PatternJob
-          : never
+  : N extends 'inlay'
+    ? InlayJob
+    : N extends 'layered'
+      ? LayeredJob
+      : N extends 'pattern'
+        ? PatternJob
+        : never
 export type JobOutput<N extends JobName> = Awaited<ReturnType<(typeof JOBS)[N]>>
 
 type Unkeep<V> = V extends Kept<infer T> ? T : V
