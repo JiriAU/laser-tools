@@ -45,10 +45,12 @@ const outline = filePiece({
 export const streetMapProject = settingsProject<StreetMapSettings>({
   store: useStreetMap,
   blank: STREET_MAP_SETTINGS,
+  view: ['view'],
   choices: {
     shape: { circle: true, rectangle: true, heart: true, outline: true },
     mode: { streets: true, ground: true },
-    make: { sheet: true, stack: true }
+    make: { sheet: true, stack: true },
+    view: { flat: true, '3d': true }
   },
   pieces: [streets, outline],
   name: (s) => `street map ${s.placeId === 'typed' ? s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}` : s.placeId.replace(/-/g, ' ')}`

@@ -106,7 +106,7 @@ src/renderer/src/tools     one folder per tool
   cut-outline/             a cut line and hanging hole around artwork
   sheet-nesting/           parts from SVG files packed onto sheets, turned to fit
   inlay-maker/             pocket and plugs for an inlay, adjusted for kerf
-  layered-art/             layered art and its 3D stack
+  layered-art/             layered art and its 3D stack (Stack3D: sheets on one another, with engraving painted on a face where a sheet has marks)
   stencil-maker/           stencils with bridges for the islands
   monogram-maker/          monograms from initials or a name
   tag-maker/               signs, tags and patches from a list
@@ -120,7 +120,7 @@ src/renderer/src/tools     one folder per tool
   sign-splitter/           big signs split into pieces, each piece saved as its own file
   dieline-maker/           packaging dielines, with a logo fitted into the logo space
   name-puzzle/             name puzzles: board, letters and base as three files
-  street-map/              street maps, fetched through the main process (map:fetch, cached in userData/map-cache)
+  street-map/              street maps, fetched through the main process (map:fetch, cached in userData/map-cache), one sheet or a stack, in 3D (layered art's Stack3D)
   topo-map/                topographic maps, heights fetched through the main process, the stack in 3D (layered art's Stack3D)
   ornament-maker/          cross-slot ornaments from built-in shapes or artwork, in 3D (the crate maker's Crate3D)
   crate-maker/             stackable crates, and the crates in 3D

@@ -35,6 +35,10 @@ export interface StreetMapSettings {
   smallest: number
   /** in a stack: where the next sheet lies, scored on each */
   guides: boolean
+  /** how thick the sheets are, for the picture in 3D */
+  thickness: number
+  /** the picture shown: the map from above, or its sheets in 3D */
+  view: 'flat' | '3d'
 }
 
 /** Sydney's centre, 1 km round, on a 100 mm coaster with a 2 mm border, cut out. */
@@ -59,7 +63,9 @@ export const STREET_MAP_SETTINGS: StreetMapSettings = {
   parkSheet: false,
   bridge: 1.6,
   smallest: 4,
-  guides: true
+  guides: true,
+  thickness: 3,
+  view: 'flat'
 }
 
 export const useStreetMap = create<StreetMapSettings & { patch(p: Partial<StreetMapSettings>): void }>()(

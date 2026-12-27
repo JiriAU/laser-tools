@@ -35,16 +35,52 @@ function clear(group: THREE.Group): void {
     group.remove(child)
     if (child instanceof THREE.Mesh) {
       child.geometry.dispose()
-      for (const m of [child.material].flat()) m.dispose()
+      for (const m of [child.material].flat()) {
+        if (m instanceof THREE.MeshStandardMaterial) m.map?.dispose()
+        m.dispose()
+      }
     }
   }
 }
 
+/** What is engraved on a sheet: areas burnt into its face, each in the colour its burn has. */
+export interface Mark {
+  region: Region
+  color: string
+}
+
+/** The most points a picture of the marks has along its longer side, and how many it has to a millimetre below that. */
+const MARKS_MOST = 4096
+const MARKS_PER_MM = 24
+
+/** The marks of a sheet as a picture, see-through wherever nothing is engraved, to lie on the sheet's face. */
+function marksPicture(marks: Mark[], sheet: Stackable['sheet']): HTMLCanvasElement | null {
+  const scale = Math.min(MARKS_PER_MM, MARKS_MOST / Math.max(sheet.width, sheet.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(sheet.width * scale))
+  canvas.height = Math.max(1, Math.round(sheet.height * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.setTransform(canvas.width / sheet.width, 0, 0, canvas.height / sheet.height, (-sheet.x * canvas.width) / sheet.width, (-sheet.y * canvas.height) / sheet.height)
+  for (const mark of marks) {
+    ctx.beginPath()
+    for (const ring of mark.region) {
+      if (ring.length < 3) continue
+      ctx.moveTo(ring[0].x, ring[0].y)
+      for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i].x, ring[i].y)
+      ctx.closePath()
+    }
+    ctx.fillStyle = mark.color
+    ctx.fill('nonzero')
+  }
+  return canvas
+}
+
 /** The stack of sheets in 3D, each in its colour with darker cut edges, lit from the top left so that every sheet throws a shadow on the one behind. */
-/** What the 3D view stacks: sheets of a colour each, in order from the bottom, with spacers between if any. */
+/** What the 3D view stacks: sheets of a colour each, in order from the bottom, with spacers between if any. A sheet can have marks engraved on its face. */
 export interface Stackable {
   sheet: Layered['sheet']
-  layers: { region: Region; color: string }[]
+  layers: { region: Region; color: string; marks?: Mark[] }[]
   spacer: Region | null
   spacersBetween: number
 }
@@ -139,12 +175,32 @@ export function Stack3D(props: { made: Stackable; thickness: number }): ReactNod
       z += t
       sheets++
     }
+    let marked = 0
+    /** The engraving of the sheet just added, as a picture lying on its face. */
+    const engrave = (marks: Mark[]): void => {
+      const picture = marks.some((mark) => mark.region.length > 0) ? marksPicture(marks, sheet) : null
+      if (!picture) return
+      const texture = new THREE.CanvasTexture(picture)
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.anisotropy = stage.renderer.capabilities.getMaxAnisotropy()
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(sheet.width, sheet.height),
+        // it lies a hair above the face, and is drawn after it without hiding anything itself
+        new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.95, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      )
+      face.position.z = z + Math.min(0.02, t / 20)
+      face.receiveShadow = true
+      stage.stack.add(face)
+      marked++
+    }
     made.layers.forEach((layer, k) => {
       if (k > 0 && made.spacer) for (let i = 0; i < made.spacersBetween; i++) add(made.spacer, made.layers[k - 1].color)
       add(layer.region, layer.color)
+      if (layer.marks?.length) engrave(layer.marks)
     })
     stage.stack.position.z = -z / 2
     hostRef.current?.setAttribute('data-sheets', String(sheets))
+    hostRef.current?.setAttribute('data-marked', String(marked))
 
     // The light stands at the top left, in front, far enough to take in the whole stack.
     const size = Math.hypot(sheet.width, sheet.height, z)

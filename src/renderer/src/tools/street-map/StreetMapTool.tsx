@@ -20,6 +20,7 @@ import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
 import { errorText, platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, TextInput, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
+import { Stack3D, type Stackable } from '../layered-art/Stack3D'
 import { useArtwork } from '../tapered-tumbler/artwork'
 import { useSettings as useTumbler } from '../tapered-tumbler/store'
 import { readMapOutline, readStreets } from './data'
@@ -65,6 +66,8 @@ const SHEETS: Record<MapSheet['id'], { file: string; label: string; color: strin
 /** Engraving as it looks on wood, in the picture of a stack. */
 const BURNT_COLOR = '#4b3524'
 const BURNT_LIGHT_COLOR = '#b39a74'
+/** Water engraved on a single sheet, in the picture in 3D: darker than the parks, lighter than the streets. */
+const BURNT_MIDDLE_COLOR = '#8f7453'
 
 /** The map as a file's drawing: water, parks, the streets, and the outline cut last. */
 function mapGroup(map: StreetMap, cutOut: boolean): FlatGroup {
@@ -94,6 +97,23 @@ function sheetGroup(map: StreetMap, sheet: MapSheet, guides: boolean): FlatGroup
   add('cut', 'Cut first: holes', holesOf(sheet.region), cutStyle())
   add('cut-last', 'Cut last: outlines', withoutHoles(sheet.region), cutStyle(CUT_LAST_COLOR))
   return { type: 'group', children }
+}
+
+/**
+ * The map in 3D. A stack is its sheets on one another, the engraving on the
+ * one with the streets; a single sheet is that sheet in the map's shape with
+ * everything engraved on it.
+ */
+function solidOf(map: StreetMap): Stackable {
+  const burnt = [
+    { region: map.water, color: BURNT_MIDDLE_COLOR },
+    { region: map.parks, color: BURNT_LIGHT_COLOR },
+    { region: map.engrave, color: BURNT_COLOR }
+  ].filter((mark) => regionArea(mark.region) > 0)
+  const layers = map.sheets.length
+    ? map.sheets.map((sheet) => ({ region: sheet.region, color: SHEETS[sheet.id].color, marks: sheet.id === 'streets' ? burnt : undefined }))
+    : [{ region: map.shape, color: SHEETS.streets.color, marks: burnt }]
+  return { sheet: map.bounds, layers, spacer: null, spacersBetween: 0 }
 }
 
 /** A stack from above, each sheet in a colour of its own. */
@@ -155,6 +175,7 @@ export function StreetMapTool(): ReactNode {
   const error = job ? worked.error : null
   const stacked = !!map && map.sheets.length > 0
   const drawing = useMemo(() => (map ? (map.sheets.length ? stackGroup(map) : mapGroup(map, s.cutOut)) : null), [map, s.cutOut])
+  const solid = useMemo(() => (map && s.view === '3d' ? solidOf(map) : null), [map, s.view])
 
   const fetchStreets = async (): Promise<void> => {
     setMessage(null)
@@ -389,12 +410,24 @@ export function StreetMapTool(): ReactNode {
           ) : (
             <p className="m-0 text-[12px] leading-snug text-faint">A stack cuts the water out of the map and puts a sheet of another colour under it.</p>
           )}
+          <Field label="Thickness" hint={stack ? 'Of each sheet, for the picture in 3D.' : 'Of the sheet, for the picture in 3D.'}>
+            <NumberInput ariaLabel="Thickness" value={s.thickness} onChange={(thickness) => s.patch({ thickness })} min={0.5} max={20} {...fine} />
+          </Field>
         </PanelSection>
       </ToolPanel>
 
       <main className="flex min-w-0 flex-1 flex-col bg-bg">
         <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-2 py-1.5">
           <PanelToggle side="left" />
+          <Segmented
+            ariaLabel="Show"
+            value={s.view}
+            onChange={(view) => s.patch({ view })}
+            options={[
+              { value: 'flat', label: 'From above' },
+              { value: '3d', label: '3D' }
+            ]}
+          />
           <span className="text-[12.5px] text-muted">{map ? `${name}, 1:${Math.round(map.scale * 1000).toLocaleString('en')}` : ''}</span>
           {worked.busy && <span className="text-[12px] text-faint">Drawing…</span>}
           <div className="ml-auto">
@@ -402,7 +435,8 @@ export function StreetMapTool(): ReactNode {
           </div>
         </div>
         <div className="min-h-0 flex-1">
-          {map && drawing && (
+          {map && solid && <Stack3D made={solid} thickness={s.thickness} />}
+          {map && drawing && s.view === 'flat' && (
             <FlatPreview
               group={drawing}
               bounds={map.bounds}

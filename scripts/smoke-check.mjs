@@ -1638,11 +1638,27 @@ try {
       streetsSheet.includes('id="cut"') && streetsSheet.includes('id="engrave"') && !streetsSheet.includes('id="score"'),
     streetStack
   )
-  await evaluate(`(async () => {
+
+  // The street map in 3D: the three sheets on one another with the streets engraved on the top one, and a single sheet with everything engraved on it.
+  const streetSolid = await evaluate(`(async () => {
+    const host = () => document.querySelector('[aria-label="The stack in 3D"]')
+    ${RADIO('Show', '3D')}.click()
+    ${UNTIL(`host()?.getAttribute('data-sheets') === '3'`)}
+    ${WAIT(600)}
+    return [host()?.getAttribute('data-sheets'), host()?.getAttribute('data-marked'), !!host()?.querySelector('canvas')].join('|')
+  })()`)
+  await shot('tool-street-map-3d')
+  const streetSolidSingle = await evaluate(`(async () => {
+    const host = () => document.querySelector('[aria-label="The stack in 3D"]')
     Array.from(document.querySelectorAll('label')).find((l) => l.textContent.trim() === 'A sheet for the parks between the two')?.querySelector('input')?.click()
     ${RADIO('Make', 'One sheet')}?.click()
+    ${UNTIL(`host()?.getAttribute('data-sheets') === '1'`)}
+    const single = [host()?.getAttribute('data-sheets'), host()?.getAttribute('data-marked')].join('|')
+    ${RADIO('Show', 'From above')}.click()
     ${WAIT(400)}
+    return single + '|' + !host()
   })()`)
+  check('street map shows the stack in 3D, and a single sheet too, with the streets engraved on the face', streetSolid === '3|1|true' && streetSolidSingle === '1|1|true', `${streetSolid} / ${streetSolidSingle}`)
 
   // The topographic map: heights fetched through the app where the network allows, the sample hills in layers, the stack in 3D, and one file a layer.
   const topo = await evaluate(`(async () => {
