@@ -7,6 +7,7 @@ import { rememberPlace } from '../../app/usedPlaces'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { TopoJob } from '../../background/jobs'
+import { groundBox, groundCircle } from '../../core/places/tiles'
 import { regionToCurves } from '../../core/shape/fitCurves'
 import { type Region, regionArea } from '../../core/shape/region'
 import { segmentText } from '../../core/sliceform/sliceform'
@@ -90,6 +91,8 @@ export function TopoMapTool(): ReactNode {
   const height = s.frame === 'circle' ? s.width : s.height
   const down = (s.across * height) / s.width
   const key = `${centre.lat.toFixed(5)} ${centre.lon.toFixed(5)} ${Math.round(s.across)} ${Math.round(down)}`
+  // what the map will hold, for the map of the place
+  const ground = useMemo(() => (s.frame === 'circle' ? groundCircle(s.across / 2) : groundBox(s.across, down)), [s.frame, s.across, down])
   const data = held.data
   const stale = data !== null && data.key !== key && data.key !== 'sample'
 
@@ -180,7 +183,12 @@ export function TopoMapTool(): ReactNode {
     <div className="flex h-full min-h-0">
       <ToolPanel side="left" label="Topographic map">
         <PanelSection id="topo-map.place" title="1. The place">
-          <PlaceSearch at={centre} onFound={(found) => s.patch({ lat: found.lat, lon: found.lon, placeName: found.name })} />
+          <PlaceSearch
+            at={centre}
+            onFound={(found) => s.patch({ lat: found.lat, lon: found.lon, placeName: found.name })}
+            onMove={(at) => s.patch({ lat: Math.max(-85, Math.min(85, at.lat)), lon: at.lon })}
+            area={ground}
+          />
           <Field label="Name" hint="For the titles of the files.">
             <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
           </Field>

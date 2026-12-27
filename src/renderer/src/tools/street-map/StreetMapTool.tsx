@@ -14,7 +14,7 @@ import { type Region, holesOf, regionArea, withoutHoles } from '../../core/shape
 import { describeLatLon } from '../../core/starmap/places'
 import { OSM_CREDIT, OSM_LICENCE, ROAD_CLASSES, type RoadClass, boxAround, countOf } from '../../core/streetmap/osm'
 import { sampleTown } from '../../core/streetmap/sample'
-import type { MapMake, MapMode, MapShape, MapSheet, StreetMap } from '../../core/streetmap/streetmap'
+import { type MapMake, type MapMode, type MapShape, type MapSheet, type StreetMap, outlineOnGround } from '../../core/streetmap/streetmap'
 import { CUT_COLOR, CUT_LAST_COLOR, cutStyle, engraveStyle, scoreStyle } from '../../core/svg/laser'
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
@@ -140,6 +140,11 @@ export function StreetMapTool(): ReactNode {
   const name = s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
   const street = held.street
   const stack = s.make === 'stack'
+  // what the map will hold, for the map of the place
+  const ground = useMemo(
+    () => outlineOnGround({ shape: s.shape, width: s.width, height: s.height, outline: held.outline?.region ?? null, radius: s.radius }),
+    [s.shape, s.width, s.height, s.radius, held.outline]
+  )
   const wanted = boxAround(centre, s.radius * (s.shape === 'rectangle' ? Math.max(1, s.height / s.width) : 1))
   const covered = !street?.box || (street.box.south <= wanted.south && street.box.north >= wanted.north && street.box.west <= wanted.west && street.box.east >= wanted.east)
 
@@ -287,7 +292,7 @@ export function StreetMapTool(): ReactNode {
     <div className="flex h-full min-h-0">
       <ToolPanel side="left" label="Street map">
         <PanelSection id="street-map.place" title="1. The place">
-          <PlaceSearch at={centre} onFound={(found) => s.patch({ lat: found.lat, lon: found.lon, placeName: found.name })} />
+          <PlaceSearch at={centre} onFound={(found) => s.patch({ lat: found.lat, lon: found.lon, placeName: found.name })} onMove={(at) => s.patch(at)} area={ground} />
           <Field label="Name" hint="For the name and the title of the file.">
             <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder={describeLatLon(centre.lat, centre.lon)} />
           </Field>

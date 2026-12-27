@@ -60,6 +60,31 @@ keptAnswer('address smoke town', {
 keptAnswer('address smoke prague', { type: 'FeatureCollection', features: [found(14.4212, 50.0875, { name: 'Prague', type: 'city', country: 'Czechia', countrycode: 'CZ' })] })
 keptAnswer('address smoke nowhere', { type: 'FeatureCollection', features: [] })
 
+// The map a place is fine tuned on is made of tiles from a server on the internet. During this check the
+// app asks that server nothing: it shows only tiles that are kept already. So plain grey tiles round Prague
+// are put where the app keeps tiles, at the zooms the check looks at.
+const PRAGUE = { lat: 50.0875, lon: 14.4212 }
+/** The point of the world's square map a place is at, in pixels of a zoom: the sums of every tiled map, done here on their own. */
+const worldPoint = (at, zoom) => {
+  const size = 256 * 2 ** zoom
+  const s = Math.sin((at.lat * Math.PI) / 180)
+  return { x: ((at.lon + 180) / 360) * size, y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size }
+}
+const placeAt = (p, zoom) => {
+  const size = 256 * 2 ** zoom
+  return { lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * p.y) / size))) * 180) / Math.PI, lon: (p.x / size) * 360 - 180 }
+}
+const GREY_TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGO4BgAA2ADX6XTNSQAAAABJRU5ErkJggg==', 'base64')
+mkdirSync(join(profile, 'map-cache', 'tiles'), { recursive: true })
+for (let z = 12; z <= 15; z++) {
+  const middle = worldPoint(PRAGUE, z)
+  for (let x = Math.floor(middle.x / 256) - 3; x <= Math.floor(middle.x / 256) + 3; x++) {
+    for (let y = Math.floor(middle.y / 256) - 3; y <= Math.floor(middle.y / 256) + 3; y++) {
+      writeFileSync(join(profile, 'map-cache', 'tiles', `${createHash('sha256').update(`tile ${z} ${x} ${y}`).digest('hex').slice(0, 32)}.bin`), GREY_TILE)
+    }
+  }
+}
+
 // A project to open, listed as a recent one so that no file dialog is needed. It leaves most
 // settings out, as a file from an older version would.
 const projectFile = join(work, 'Smoke badge.ltproj')
@@ -1657,6 +1682,8 @@ try {
     const options = () => Array.from(document.querySelectorAll('[aria-label="Places found"] [role="option"]'))
     const now = () => [${FIELD('Latitude')}, ${FIELD('Longitude')}, document.querySelector('input[aria-label="Place name"]')?.value].join(' ')
     const offered = !!document.querySelector('select[aria-label="Place"]') || !!document.querySelector('select[aria-label="Places used before"]')
+    // no map of the place before a place was found: nothing is fetched that was not asked for
+    const mapFirst = !!document.querySelector('[data-place-map]') + ',' + !!${BUTTON('Fine tune on a map')}
     const search = async (text) => {
       ${TYPE('Find a place', '__TEXT__').replace('"__TEXT__"', 'text')}
       ${WAIT(100)}
@@ -1678,7 +1705,7 @@ try {
     ${ENTER('Latitude', -33.87)}
     ${ENTER('Longitude', 151.21)}
     ${WAIT(200)}
-    return [first, second, pasted, nothing, now(), offered].join(' | ')
+    return [first, second, pasted, nothing, now(), offered, mapFirst].join(' | ')
   })()`)
   check(
     'a place is found by its address, picked from those found, or taken as a latitude and longitude',
@@ -1690,10 +1717,121 @@ try {
         'Nothing was found for “smoke nowhere”. Try it with the town, or with fewer words. / -33.8568 151.2153 ',
         '-33.87 151.21 Sydney',
         // no list of towns to pick from, and no list of places used before while no map has been made
-        'false'
+        'false',
+        // and no map of the place yet, only the button that asks for it
+        'false,true'
       ].join(' | '),
     placeSearch
   )
+
+  // The map to fine tune a place on. It came up with the first place that was found. On the grey tiles kept
+  // for Prague: the place found is in its middle, with the outline of the street map round it; dragging the
+  // map moves the spot by as much ground as the drag covers, as one step that Undo takes back; zooming
+  // moves nothing; Larger shows it in a window of its own, where the arrow keys move it; and once hidden it
+  // stays hidden when the next place is found. The topographic map and the star map have it too.
+  const mapShown = await evaluate(`(async () => {
+    ${TOOL('Streets')}
+    ${WAIT(300)}
+    const map = () => document.querySelector('[data-place-map]')
+    const loaded = () => Array.from(map()?.querySelectorAll('img[data-tile]') ?? []).filter((i) => i.complete && i.naturalWidth > 0).length
+    ${TYPE('Find a place', 'smoke prague')}
+    ${WAIT(100)}
+    ${BUTTON('Search')}.click()
+    ${UNTIL(`map() && map().dataset.lat === '50.08750' && loaded() >= 2`)}
+    map().scrollIntoView({ block: 'center' })
+    // longer than changes made in one go are taken together for undo: the drag is to be a step of its own
+    ${WAIT(1000)}
+    const r = map().getBoundingClientRect()
+    return {
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      zoom: Number(map().dataset.zoom),
+      seen: [map().dataset.lat, map().dataset.lon, loaded() >= 2, !!map().querySelector('[data-place-area]'), !!map().querySelector('[data-place-mark]'), map().querySelector('[data-map-credit]')?.textContent].join(' '),
+      steps: Number(document.querySelector('[data-history]').dataset.history.split(',')[0])
+    }
+  })()`)
+  await drag({ x: mapShown.x, y: mapShown.y }, { x: mapShown.x + 64, y: mapShown.y + 32 })
+  // the map went right and down under the mark, so the spot is now that far left of and above where it was
+  const from = worldPoint(PRAGUE, mapShown.zoom)
+  const dragged = placeAt({ x: from.x - 64, y: from.y - 32 }, mapShown.zoom)
+  const afterKey = placeAt({ x: worldPoint(PRAGUE, mapShown.zoom + 1).x + 48, y: worldPoint(PRAGUE, mapShown.zoom + 1).y }, mapShown.zoom + 1)
+  const mapUsed = await evaluate(`(async () => {
+    ${WAIT(500)}
+    const map = () => document.querySelector('[data-place-map]')
+    const loaded = () => Array.from(map()?.querySelectorAll('img[data-tile]') ?? []).filter((i) => i.complete && i.naturalWidth > 0).length
+    const spot = () => [Number(${FIELD('Latitude')}), Number(${FIELD('Longitude')})]
+    const near = (a, lat, lon) => Math.abs(a[0] - lat) < 0.00003 && Math.abs(a[1] - lon) < 0.00003
+    const steps = () => Number(document.querySelector('[data-history]').dataset.history.split(',')[0])
+    const seen = []
+    seen.push('dragged ' + near(spot(), ${dragged.lat}, ${dragged.lon}) + ' ' + (steps() - ${mapShown.steps}) + ' ' + map().dataset.zoom)
+    map().querySelector('button[aria-label="Zoom in"]').click()
+    ${UNTIL(`Number(map().dataset.zoom) === ${mapShown.zoom + 1} && loaded() >= 2`)}
+    seen.push('zoomed ' + (Number(map().dataset.zoom) - ${mapShown.zoom}) + ' ' + near(spot(), ${dragged.lat}, ${dragged.lon}) + ' ' + (steps() - ${mapShown.steps}) + ' ' + (loaded() >= 2))
+    document.querySelector('button[aria-label="Undo"]').click()
+    ${UNTIL(`map().dataset.lat === '50.08750'`)}
+    seen.push('undone ' + near(spot(), 50.0875, 14.4212) + ' ' + map().dataset.lat + ' ' + map().dataset.lon)
+    ${BUTTON('Larger')}.click()
+    ${UNTIL(`document.querySelector('dialog[open] [data-place-map]')`)}
+    ${WAIT(300)}
+    const large = document.querySelector('dialog[open] [data-place-map]')
+    seen.push('large ' + document.querySelector('dialog[open] h2')?.textContent + ' ' + document.querySelectorAll('[data-place-map]').length + ' ' + (large.clientWidth > 500) + ' ' + (document.activeElement === large))
+    large.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+    ${WAIT(400)}
+    seen.push('key ' + near(spot(), ${afterKey.lat}, ${afterKey.lon}) + ' ' + (document.querySelector('[data-place-map-spot]')?.textContent ?? '').startsWith('The mark is at 50.08750, '))
+    ${BUTTON('Done')}.click()
+    ${WAIT(300)}
+    ${BUTTON('Hide the map')}.click()
+    ${WAIT(200)}
+    ${TYPE('Find a place', 'smoke town')}
+    ${WAIT(100)}
+    ${BUTTON('Search')}.click()
+    ${WAIT(100)}
+    ${UNTIL(`${BUTTON('Search')}`)}
+    ${WAIT(300)}
+    seen.push('hidden ' + !map() + ' ' + !!${BUTTON('Fine tune on a map')} + ' ' + ${FIELD('Latitude')})
+    // the other two map tools: the land the topographic map shows is outlined, a star map has only its spot
+    ${TOOL('Topo map')}
+    ${WAIT(500)}
+    const quiet = !map()
+    ${BUTTON('Fine tune on a map')}.click()
+    ${UNTIL(`map()`)}
+    ${WAIT(300)}
+    seen.push('topo ' + quiet + ' ' + !!map().querySelector('[data-place-area]'))
+    ${TOOL('Stars')}
+    ${WAIT(500)}
+    seen.push('stars ' + !!map() + ' ' + !map()?.querySelector('[data-place-area]') + ' ' + !!map()?.querySelector('[data-place-mark]'))
+    ${BUTTON('Hide the map')}.click()
+    ${WAIT(200)}
+    // as the checks after this one expect the street map: at Sydney
+    ${TOOL('Streets')}
+    ${WAIT(400)}
+    ${TYPE('Place name', 'Sydney')}
+    ${ENTER('Latitude', -33.87)}
+    ${ENTER('Longitude', 151.21)}
+    ${WAIT(200)}
+    return seen.join(' | ')
+  })()`)
+  check(
+    'a place that was found is shown on a map, with the outline of what will be made and the credit',
+    mapShown.seen === '50.08750 14.42120 true true true © OpenStreetMap contributors' && mapShown.zoom === 13,
+    JSON.stringify(mapShown)
+  )
+  check(
+    'dragging the map moves the spot as one step to undo, zooming moves nothing, and the map opens larger, hides, and is in all three map tools',
+    mapUsed ===
+      [
+        'dragged true 1 13',
+        'zoomed 1 true 1 true',
+        'undone true 50.08750 14.42120',
+        'large Fine tune the place 1 true true',
+        'key true true',
+        'hidden true true -33.7139',
+        'topo true true',
+        'stars true true true'
+      ].join(' | '),
+    mapUsed
+  )
+  await shot('tool-place-map')
 
   // The street map: fetching goes through the app (offline here, so it must say so plainly), then the sample town drawn, as a heart, and saved with the OpenStreetMap credit.
   const streetMap = await evaluate(`(async () => {

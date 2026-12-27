@@ -11,6 +11,12 @@
  * very occasional searches, with no promise that it is there: the app asks
  * only when the user presses Search, never while typing, one question at a
  * time, and keeps the answer.
+ * The map to place a spot on: the standard tiles of OpenStreetMap. Their usage
+ * policy (operations.osmfoundation.org/policies/tiles) allows an app that names
+ * itself when it asks, shows the credit on the map, keeps each tile for a week
+ * or longer, and fetches only what is on screen, never an area ahead of time.
+ * The app fetches tiles only while the map is shown, and shows it only when
+ * the user searched for a place or asked for the map.
  */
 
 import type { MapRequest } from './api'
@@ -18,6 +24,9 @@ import type { MapRequest } from './api'
 export const OVERPASS_URL = 'https://overpass-api.de/api/interpreter'
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium'
 export const SEARCH_URL = 'https://photon.komoot.io/api/'
+export const TILE_URL = 'https://tile.openstreetmap.org'
+/** The closest the map tiles go. */
+export const TILE_MOST_ZOOM = 19
 /** How many places a search asks for. */
 export const MOST_PLACES = 8
 /** The longest address a search takes, in characters. */
@@ -70,6 +79,12 @@ export function mapFetch(request: MapRequest): { url: string; method: 'GET' | 'P
     if (text.length < 2) throw new Error('Type an address or the name of a place first.')
     if (text.length > LONGEST_ADDRESS) throw new Error('That is too long for an address.')
     return { url: `${SEARCH_URL}?q=${encodeURIComponent(text)}&limit=${MOST_PLACES}&lang=en`, method: 'GET', key: `address ${text.toLowerCase()}` }
+  }
+  if (request && request.kind === 'tile') {
+    const { z, x, y } = request
+    const n = 2 ** z
+    if (![z, x, y].every((v) => Number.isInteger(v)) || z < 0 || z > TILE_MOST_ZOOM || x < 0 || y < 0 || x >= n || y >= n) throw new Error('That is not a tile of the map.')
+    return { url: `${TILE_URL}/${z}/${x}/${y}.png`, method: 'GET', key: `tile ${z} ${x} ${y}` }
   }
   throw new Error('That is not map data the app fetches.')
 }

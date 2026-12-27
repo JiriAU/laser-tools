@@ -93,7 +93,8 @@ src/renderer/src/core      calculations, no interface code
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
   starmap/                 the sky for a place and moment: the star list, clock times and time zones, the towns the app knows, the chart
   places/                  places found by an address or a name: a Photon server's answer read, latitude and longitude as text, the likely time zone;
-                           the places maps were made of before, and settings from the time the map tools offered a list of towns
+                           the places maps were made of before, and settings from the time the map tools offered a list of towns;
+                           the sums of a map made of tiles (tiles.ts), for the map a spot is fine tuned on
   proof/                   proof pictures: where the camera stands, sheets of views, the timing of a clip
   video/                   writing MP4 and WebM files around encoded video
 src/renderer/src/tools     one folder per tool
@@ -179,3 +180,20 @@ A project must not change by itself after it was opened: a component that tidies
 - It runs in the background worker (job `artworkFix`, `fixOnTumbler` in `onTumbler.ts`), from the same plain data as the check.
 
 The tumbler's artwork store keeps the drawing as it was opened next to the repaired one (`repair` on a loaded file), and the file's bytes are never changed. A project saves those bytes with the repaired drawing beside them as an SVG (`fixed` on an artwork entry, written with `serializeDoc`): this is the one place where a project holds something made from a file, because the fix depends on the tumbler and the laser's line at the time it was pressed and must not change by itself when the project is opened.
+
+### The map to fine tune a place on
+
+The three map tools share `app/PlaceSearch.tsx`, and with it the map of the place (`app/PlaceMap.tsx`): the standard tiles of OpenStreetMap under a mark that stays in the middle. Dragging the map moves the spot; the tool's latitude and longitude are set once, when the map is let go, so a drag is one step of undo. A tool hands the search `onMove` to get the map, and `area`, the outlines of what it will draw in metres east and north of the spot (`outlineOnGround` for the street map, `groundBox` and `groundCircle` in `core/places/tiles.ts`). They are laid on the map with the same degrees-per-metre the tools fetch with, so the line lies where the map will.
+
+The tiles come through the main process like all map data (`fetchMap`, request kind `tile`, the address in `src/shared/map.ts`). What the tile usage policy of the OpenStreetMap Foundation (operations.osmfoundation.org/policies/tiles) asks, and where it is kept:
+
+- The app names itself when it asks (the User-Agent in `fetchMap`), and sends no Referer.
+- The credit is on the map, in its corner, always (`data-map-credit`).
+- A tile is kept on disk for a month (`map-cache/tiles`, cleared of older ones once a run) and in memory while the app runs (`app/mapTiles.ts`), so the same tile is not asked for twice.
+- Only what is on screen is fetched, six tiles at a time, and a tile that left the view before its turn is not fetched at all. Nothing is fetched ahead, and there must never be a way to download an area.
+- The map is shown only after the user found or picked a place, or asked for it (`app/placeMap.ts`): the app starts with it hidden every time, and "Hide the map" keeps it hidden.
+- A tile the server did not give is not asked for again for twenty seconds, so dragging the map does not hammer a server that is down or that turns the app away.
+
+The policy also recommends that the address of the tiles can be changed without an update of the app. It cannot: the address is the one constant `TILE_URL`. When the map is ever served from somewhere else, that is the place.
+
+`tests/placeMap.test.ts` covers the sums and the request; the smoke check drags and zooms the map on tiles it puts into the cache itself, so it asks nobody.

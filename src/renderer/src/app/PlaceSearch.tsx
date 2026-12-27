@@ -1,11 +1,15 @@
 /** Finding a place by its address or name, for the tools that draw a map of somewhere. */
 
-import { Search, X } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { Map as MapIcon, Maximize2, Search, X } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { type FoundPlace, SEARCH_CREDIT, latLonFromText, parsePlaces } from '../core/places/search'
+import type { GroundPoint, LatLon } from '../core/places/tiles'
 import { foundFromUsed, sameSpot, usedPlaceLabel } from '../core/places/used'
 import { errorText, platform } from '../platform'
 import { Button, Field, Select, TextInput } from '../ui/controls'
+import { Dialog } from '../ui/Dialog'
+import { PlaceMap } from './PlaceMap'
+import { hidePlaceMap, placeFound, showPlaceMap, usePlaceMap } from './placeMap'
 import { forgetPlace, noteFoundPlace, useUsedPlaces } from './usedPlaces'
 
 type Found = { kind: 'idle' } | { kind: 'busy' } | { kind: 'places'; asked: string; places: FoundPlace[]; picked: number } | { kind: 'failed'; text: string }
@@ -18,22 +22,37 @@ type Found = { kind: 'idle' } | { kind: 'busy' } | { kind: 'places'; asked: stri
  *
  * Under it, the places maps were made of before, to pick one again without a search. A tool puts
  * a place on that list when it makes its map (see rememberPlace), not when the place is found.
+ *
+ * And under that, for a tool that takes a spot moved by hand (`onMove`), a map of the place to
+ * put the spot exactly where it should be. It comes up when a place is found or picked, or when
+ * it is asked for, and not before: its pictures are fetched over the internet.
  */
 export function PlaceSearch(props: {
   /** where the tool's map is now, so that the list of places used before can show which one it is */
   at: { lat: number; lon: number }
   /** a place was found, or picked from those found or used before; one given as latitude and longitude has no name */
   onFound: (place: FoundPlace) => void
+  /** the spot was moved on the map; a tool that gives none has no map */
+  onMove?: (at: LatLon) => void
+  /** what the tool will draw there, for the map: closed outlines on the ground, in metres east and north of the spot */
+  area?: GroundPoint[][]
 }): ReactNode {
   const [text, setText] = useState('')
   const [found, setFound] = useState<Found>({ kind: 'idle' })
   const used = useUsedPlaces((s) => s.places)
   const here = used.findIndex((p) => sameSpot(p, props.at))
+  const mapShown = usePlaceMap((s) => s.shown)
+  const mapLarge = usePlaceMap((s) => s.large)
+  // Another tool draws something of another size: its map starts by showing all of that, not at the zoom the last tool was left at.
+  useEffect(() => {
+    usePlaceMap.setState({ zoom: null, large: false })
+  }, [])
 
   /** Hand a place of a search to the tool. */
   const take = (place: FoundPlace): void => {
     noteFoundPlace(place)
     props.onFound(place)
+    placeFound()
   }
 
   const search = async (): Promise<void> => {
@@ -43,6 +62,7 @@ export function PlaceSearch(props: {
     if (typed) {
       setFound({ kind: 'idle' })
       props.onFound({ name: '', short: '', where: '', country: '', ...typed })
+      placeFound()
       return
     }
     setFound({ kind: 'busy' })
@@ -111,6 +131,7 @@ export function PlaceSearch(props: {
                 if (value === '' || !place) return
                 setFound({ kind: 'idle' })
                 props.onFound(foundFromUsed(place))
+                placeFound()
               }}
               options={[...(here < 0 ? [{ value: '', label: 'Pick a place…' }] : []), ...used.map((p, i) => ({ value: String(i), label: usedPlaceLabel(p) }))]}
             />
@@ -127,6 +148,46 @@ export function PlaceSearch(props: {
           </div>
         </Field>
       )}
+      {props.onMove &&
+        (mapShown ? (
+          <div className="flex flex-col gap-1.5" data-place-map-box>
+            {!mapLarge && <PlaceMap at={props.at} onMove={props.onMove} area={props.area} height={200} />}
+            <div className="flex items-center gap-1.5">
+              <Button small onClick={() => usePlaceMap.setState({ large: true })} title="Show the map in a window of its own, with room to look round">
+                <Maximize2 size={12} /> Larger
+              </Button>
+              <Button small variant="ghost" onClick={hidePlaceMap} title="Put the map away. It stays away until you ask for it again.">
+                Hide the map
+              </Button>
+            </div>
+            <p className="m-0 text-[12px] leading-snug text-faint">
+              Drag the map until the mark is where the middle should be. The buttons zoom, and so does the wheel once the map was clicked. The map is fetched from OpenStreetMap over the
+              internet while it is shown.
+            </p>
+            {mapLarge && (
+              <Dialog
+                title="Fine tune the place"
+                width={980}
+                onClose={() => usePlaceMap.setState({ large: false })}
+                footer={
+                  <Button variant="primary" onClick={() => usePlaceMap.setState({ large: false })}>
+                    Done
+                  </Button>
+                }
+              >
+                <PlaceMap at={props.at} onMove={props.onMove} area={props.area} height={Math.max(260, Math.min(600, window.innerHeight - 250))} large />
+                <p data-place-map-spot className="m-0 text-[12.5px] leading-snug text-muted">
+                  The mark is at {props.at.lat.toFixed(5)}, {props.at.lon.toFixed(5)}. Drag the map, turn the wheel to zoom, or double-click a spot to put the mark there.
+                  {props.area && props.area.length > 0 ? ' The orange line is what your map will show.' : ''}
+                </p>
+              </Dialog>
+            )}
+          </div>
+        ) : (
+          <Button full onClick={showPlaceMap} title="Show a map of the place, to put the spot exactly where it should be. The map is fetched from OpenStreetMap over the internet.">
+            <MapIcon size={14} /> Fine tune on a map
+          </Button>
+        ))}
     </div>
   )
 }

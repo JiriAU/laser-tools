@@ -84,6 +84,7 @@ export type MapRequest =
   | { kind: 'streets'; south: number; west: number; north: number; east: number }
   | { kind: 'elevation'; z: number; x: number; y: number }
   | { kind: 'address'; text: string }
+  | { kind: 'tile'; z: number; x: number; y: number }
 
 export interface ChosenFolder {
   id: string

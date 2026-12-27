@@ -163,9 +163,9 @@ export function StarMapTool(): ReactNode {
         <PanelSection id="star-map.when" title="1. When and where">
           <p className="m-0 text-[12.5px] leading-snug text-muted">
             The night sky over a place at a moment, as a round chart: stars sized by brightness, constellation lines, and
-            lines of text underneath. Nothing is looked up online, unless you search for a place.
+            lines of text underneath. Nothing is looked up online, unless you search for a place or show the map.
           </p>
-          <PlaceSearch at={where} onFound={found} />
+          <PlaceSearch at={where} onFound={found} onMove={(at) => s.patch(at)} />
           <Field label="Name" hint="Goes in front of the latitude and longitude on the chart's line for the place.">
             <TextInput ariaLabel="Place name" value={s.placeName} onChange={(placeName) => s.patch({ placeName })} placeholder="No name" />
           </Field>

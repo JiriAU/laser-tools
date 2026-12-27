@@ -116,6 +116,28 @@ export function mapOutline(o: Pick<StreetMapOptions, 'shape' | 'width' | 'height
   ]
 }
 
+/**
+ * The map's outline as it lies on the ground: closed lines in metres east and north of the
+ * map's centre, for showing on a map of the place what the street map will hold. Empty while
+ * there is no outline to go by (an outline of one's own that is not opened yet).
+ */
+export function outlineOnGround(o: Pick<StreetMapOptions, 'shape' | 'width' | 'height' | 'outline' | 'radius'>): { east: number; north: number }[][] {
+  if (!(o.width > 0) || !(o.radius > 0) || (o.shape === 'rectangle' && !(o.height > 0))) return []
+  let shape: Region
+  try {
+    shape = mapOutline(o)
+  } catch {
+    return []
+  }
+  const frame = regionBounds(shape)
+  if (!frame) return []
+  // as makeStreetMap lays the ground into the frame
+  const metresPerMm = (2 * o.radius) / o.width
+  const cx = frame.x + frame.width / 2
+  const cy = frame.y + frame.height / 2
+  return shape.map((ring) => ring.map((p) => ({ east: (p.x - cx) * metresPerMm, north: (cy - p.y) * metresPerMm })))
+}
+
 /** From latitude and longitude to the map's millimetres, the centre in the middle of `frame`. */
 export function projection(centre: LatLon, mmPerMetre: number, frame: Rect): (p: LatLon) => Pt {
   const kx = 111_320 * Math.cos((centre.lat * Math.PI) / 180) * mmPerMetre

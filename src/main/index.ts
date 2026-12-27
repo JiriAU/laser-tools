@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, app, dialog, ipcMain, net, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { randomUUID } from 'node:crypto'
-import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import icon from '../../resources/icon.png?asset'
 import {
@@ -203,24 +203,47 @@ function batchFileName(name: unknown): string {
   return name
 }
 
-/** Map data kept on disk: elevations for good, streets and the places an address stands for a month. */
-const MAP_KEEP_DAYS = { streets: 30, elevation: 3650, address: 30 }
+/** Map data kept on disk: elevations for good, streets, the places an address stands for and the tiles of the map a month. */
+const MAP_KEEP_DAYS = { streets: 30, elevation: 3650, address: 30, tile: 30 }
 /** The servers that are asked one question at a time, and how long to leave between two, in milliseconds. */
 const ONE_AT_A_TIME: Partial<Record<MapRequest['kind'], { wait: number; last: Promise<unknown> }>> = {
   streets: { wait: 0, last: Promise.resolve() },
   address: { wait: 1000, last: Promise.resolve() }
 }
 
+/**
+ * The tiles of the map have a folder of their own: looking round a map leaves hundreds of them,
+ * so once a run those that are too old to be used again are cleared out.
+ */
+let oldTilesCleared = false
+async function clearOldTiles(folder: string): Promise<void> {
+  if (oldTilesCleared) return
+  oldTilesCleared = true
+  try {
+    for (const name of await readdir(folder)) {
+      const file = join(folder, name)
+      if (Date.now() - (await stat(file)).mtimeMs >= MAP_KEEP_DAYS.tile * 86_400_000) await rm(file, { force: true })
+    }
+  } catch {
+    // no tiles kept yet, or one that cannot be removed: nothing depends on it
+  }
+}
+
 async function fetchMap(request: unknown): Promise<Uint8Array> {
   const f = mapFetch(request as MapRequest)
   const kind = (request as MapRequest).kind
-  const file = join(app.getPath('userData'), 'map-cache', `${createHash('sha256').update(f.key).digest('hex').slice(0, 32)}.bin`)
+  const folder = kind === 'tile' ? join(app.getPath('userData'), 'map-cache', 'tiles') : join(app.getPath('userData'), 'map-cache')
+  if (kind === 'tile') await clearOldTiles(folder)
+  const file = join(folder, `${createHash('sha256').update(f.key).digest('hex').slice(0, 32)}.bin`)
   try {
     const st = await stat(file)
     if (Date.now() - st.mtimeMs < MAP_KEEP_DAYS[kind] * 86_400_000) return new Uint8Array(await readFile(file))
   } catch {
     // not kept yet
   }
+  // The automated check of the app looks at the map of a place too. It must not load a server that
+  // runs on donations: there, only the tiles the check put where tiles are kept are shown.
+  if (kind === 'tile' && (process.env['ENGRAVING_TOOLS_EXPORT_DIR'] ?? '') !== '') throw new Error('The map server is not asked during the automated check.')
   const server = kind === 'address' ? 'search server' : 'map server'
   const ask = async (): Promise<Uint8Array> => {
     let answer: Response
