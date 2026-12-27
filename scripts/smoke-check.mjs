@@ -62,7 +62,7 @@ keptAnswer('address smoke nowhere', { type: 'FeatureCollection', features: [] })
 
 // A project to open, listed as a recent one so that no file dialog is needed. It leaves most
 // settings out, as a file from an older version would.
-const projectFile = join(work, 'Smoke badge.etproj')
+const projectFile = join(work, 'Smoke badge.ltproj')
 const badge =
   '<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="40mm" viewBox="0 0 80 40"><rect x="5" y="5" width="70" height="30" fill="none" stroke="#000"/><circle cx="40" cy="20" r="12"/></svg>'
 writeFileSync(
@@ -79,6 +79,7 @@ writeFileSync(
   })
 )
 // A project of another tool, with the artwork that was opened in it, and one of a tool that is no longer there.
+// Both carry the ending that project files had until 0.9.0: such files still open, and are saved where they are.
 const outlineFile = join(work, 'Smoke outline.etproj')
 writeFileSync(
   outlineFile,
@@ -200,7 +201,7 @@ const EVERY_TOOL = [
   { tool: 'puzzle-maker', short: 'Puzzle', settings: { width: 201 }, pieces: { picture: { name: 'grey.png', data: b64(greyPng(64, 48)) } } },
   { tool: 'jig-layout', short: 'Jig', settings: { bedW: 401, shape: 'outline' }, pieces: { outline: { ...drawing('item.svg'), with: { width: 55 } } } },
   { tool: 'kerf-gauge', short: 'Kerf', settings: { thickness: 4 } }
-].map((entry) => ({ ...entry, name: `Smoke all ${entry.tool}.etproj`, file: join(work, `Smoke all ${entry.tool}.etproj`) }))
+].map((entry) => ({ ...entry, name: `Smoke all ${entry.tool}.ltproj`, file: join(work, `Smoke all ${entry.tool}.ltproj`) }))
 for (const entry of EVERY_TOOL) {
   writeFileSync(entry.file, JSON.stringify({ format: 'engraving-tools-project', version: 1, tool: entry.tool, data: { settings: entry.settings, ...entry.pieces } }))
 }
@@ -2613,7 +2614,7 @@ try {
   check('the app opens in the tool it was closed in', reopened === 'Kerf', reopened)
   // opened from another tool: the project says which tool it belongs to, and that tool comes up
   const opened = await evaluate(`(async () => {
-    const found = await ${MENU_ITEM('file', 'Smoke badge.etproj')}
+    const found = await ${MENU_ITEM('file', 'Smoke badge.ltproj')}
     ${UNTIL(`${TOOL_NOW} === 'Tumbler'`)}
     ${WAIT(1200)}
     return [found, ${TOOL_NOW}, ${FIELD('Rim diameter')}, ${FIELD('Width on tumbler')}, !!document.querySelector('[title="badge.svg"]'),
@@ -2621,8 +2622,8 @@ try {
   })()`)
   state = await evaluate(PROJECT)
   check('a recent project opens in its own tool, with its settings and artwork', opened === 'true,Tumbler,95,80,true,Roller', opened)
-  check('it is named and unchanged', state.name === 'Smoke badge.etproj' && !state.changed && state.notice === 'Opened Smoke badge.etproj', JSON.stringify(state))
-  check('the window title names it', (await evaluate('document.title')) === 'Smoke badge.etproj – Laser Tools')
+  check('it is named and unchanged', state.name === 'Smoke badge.ltproj' && !state.changed && state.notice === 'Opened Smoke badge.ltproj', JSON.stringify(state))
+  check('the window title names it', (await evaluate('document.title')) === 'Smoke badge.ltproj – Laser Tools')
   await shot('7-project')
 
   const savedState = await evaluate(`(async () => {
@@ -2636,7 +2637,7 @@ try {
   const onDisk = JSON.parse(readFileSync(projectFile, 'utf8'))
   check(
     'Ctrl+S saves the change into the file',
-    savedState === 'true,false,Saved Smoke badge.etproj' &&
+    savedState === 'true,false,Saved Smoke badge.ltproj' &&
       onDisk.data.settings.rotary === 'chuck' &&
       onDisk.data.settings.pattern?.layout === 'grid' &&
       Buffer.from(onDisk.data.artwork[0].data, 'base64').toString() === badge,
@@ -2773,7 +2774,7 @@ try {
     ${WAIT(500)}
     return tumbler + '|' + ${PROJECT}.name + '|' + document.title
   })()`)
-  check('each tool keeps its own project open', each === 'Smoke badge.etproj|Smoke badge.etproj – Laser Tools|Smoke outline.etproj|Smoke outline.etproj – Laser Tools', each)
+  check('each tool keeps its own project open', each === 'Smoke badge.ltproj|Smoke badge.ltproj – Laser Tools|Smoke outline.etproj|Smoke outline.etproj – Laser Tools', each)
 
   // File > New in one tool starts a blank project there and leaves the other tool's project open
   const fresh2 = await evaluate(`(async () => {
@@ -2784,7 +2785,7 @@ try {
     ${WAIT(500)}
     return outline + '|' + ${PROJECT}.name
   })()`)
-  check('New project clears the tool on screen and no other', fresh2 === 'Untitled project,false,,true,2|Smoke badge.etproj', fresh2)
+  check('New project clears the tool on screen and no other', fresh2 === 'Untitled project,false,,true,2|Smoke badge.ltproj', fresh2)
 
   const gone = await evaluate(`(async () => {
     const found = await ${MENU_ITEM('file', 'Smoke trace.etproj')}
@@ -2793,7 +2794,7 @@ try {
   })()`)
   check(
     'a project of a tool that was removed is refused, and nothing changes',
-    gone === 'true|Tumbler|Smoke badge.etproj|The project could not be opened. This project was made with a tool this version of the app does not have.',
+    gone === 'true|Tumbler|Smoke badge.ltproj|The project could not be opened. This project was made with a tool this version of the app does not have.',
     gone
   )
 
@@ -2816,7 +2817,7 @@ try {
   await pressClose()
   await new Promise((r) => setTimeout(r, 1200))
   state = await evaluate(PROJECT)
-  check('closing with unsaved changes asks first', state.dialog === 'Save the changes to Smoke badge.etproj?', JSON.stringify(state))
+  check('closing with unsaved changes asks first', state.dialog === 'Save the changes to Smoke badge.ltproj?', JSON.stringify(state))
   await shot('8-save-first')
   const kept = await evaluate(`(async () => {
     const about = document.querySelector('dialog[open] [data-save-first]')?.dataset.saveFirst
@@ -2849,7 +2850,7 @@ try {
       return first + '|' + document.querySelector('dialog[open] h2')?.textContent + '|' + document.querySelector('dialog[open] [data-save-first]')?.dataset.saveFirst
     })()`)
   ])
-  check('closing asks about every tool that would lose work', second === 'Save the changes to Smoke badge.etproj?|Save the changes to Smoke outline.etproj?|cut-outline', second)
+  check('closing asks about every tool that would lose work', second === 'Save the changes to Smoke badge.ltproj?|Save the changes to Smoke outline.etproj?|cut-outline', second)
   evaluate(`[...document.querySelectorAll('dialog button')].find((b) => b.textContent === "Don't save").click()`).catch(() => {})
   check("Don't save closes the app", await closedWithin(15000))
   check('and leaves the files as they were last saved', JSON.parse(readFileSync(projectFile, 'utf8')).data.settings.rotary === 'chuck' && JSON.parse(readFileSync(outlineFile, 'utf8')).data.settings.hanger === 'tab')

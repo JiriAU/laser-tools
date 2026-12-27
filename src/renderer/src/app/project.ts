@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand'
-import { type OpenedProject, PROJECT_EXTENSION, type RecentProject } from '../../../shared/api'
+import { newProjectName, type OpenedProject, PROJECT_EXTENSION, type RecentProject } from '../../../shared/api'
 import { errorText, platform } from '../platform'
 import { useApp } from './appStore'
 import { forgetHistory, noteChange, redo, resetHistory, trackHistory, undo } from './history'
@@ -246,10 +246,13 @@ async function saveWith(tool: ToolDefinition, saveAs: boolean): Promise<boolean>
     const { name, path } = openOf(tool.id)
     const key = project.key()
     const text = writeProjectFile({ tool: tool.id, data: project.write() }, __APP_VERSION__)
+    // Save writes a project from an earlier version back where it is, under the name it has.
+    // Only a new file gets today's ending.
+    const asNewFile = saveAs || path === null
     const saved = await platform.saveProject({
       path,
       saveAs,
-      defaultName: name ?? `${project.suggestName()}.${PROJECT_EXTENSION}`,
+      defaultName: name === null ? `${project.suggestName()}.${PROJECT_EXTENSION}` : asNewFile ? newProjectName(name) : name,
       text
     })
     if (!saved) return false

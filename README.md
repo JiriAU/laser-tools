@@ -39,11 +39,12 @@ The tools are down the left, in groups: Tumbler, Artwork, Maps, Cut and build, a
 
 ### Projects
 
-A project is one job in one tool, saved as a single `.etproj` file. Every tool has projects of its own. New, Save and Save as in the File menu work on the tool that is on screen, and the name in the menu bar is that tool's project.
+A project is one job in one tool, saved as a single `.ltproj` file. Every tool has projects of its own. New, Save and Save as in the File menu work on the tool that is on screen, and the name in the menu bar is that tool's project.
 
 A project holds what you set in the tool and the files you opened in it, as they were: the artwork, a photo, a recording, a 3D model, the parts to nest, the streets or heights that were fetched for a map. So it opens on its own, even when the original file has moved or there is no internet. The file is readable JSON.
 
 - **Open project works from any tool.** The file says which tool it belongs to, and the app shows that tool.
+- **Projects from before still open.** Until version 0.9.0 a project file ended in `.etproj`, from when the app was called Engraving Tools. Such a file opens as it always did, and Save writes it back where it is, under the name it has. Save as gives it the new ending.
 - **Each tool keeps its own project open.** Going to another tool closes nothing: come back and the project is as you left it.
 - **Asked before work is lost.** Opening or starting a project asks first when that tool's work has changes. Closing the window asks about every tool whose project has a file and changes that are not in it yet. Work that was never saved to a file is not asked about when closing: as before, the app remembers each tool's settings for the next start, but not the files that were opened in it.
 - **What stays with the app.** The settings in File > Settings, which view or tab was showing, and the lists the tools share: saved materials, added fonts, saved tag designs and tumbler presets. A project names the material and the font it uses. For a material it also keeps the thickness and kerf, so the job cuts the same where the material is no longer in the list. A font has to be installed on the computer the project is opened on, or added again; the tool says so when it is not found.

@@ -25,7 +25,19 @@ export interface SaveFileOptions {
 }
 
 /** The ending of a project file's name. */
-export const PROJECT_EXTENSION = 'etproj'
+export const PROJECT_EXTENSION = 'ltproj'
+/** Endings that earlier versions gave: `etproj` until 0.9.0, from when the app was called Engraving Tools. Such files still open. */
+export const OLD_PROJECT_EXTENSIONS = ['etproj']
+
+/**
+ * The name for a project that is saved as a new file. A name with an earlier ending gets
+ * today's; any other name is left as it is.
+ */
+export function newProjectName(name: string): string {
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0) return name
+  return OLD_PROJECT_EXTENSIONS.includes(name.slice(dot + 1).toLowerCase()) ? `${name.slice(0, dot)}.${PROJECT_EXTENSION}` : name
+}
 /** What a project file says it is, in its `format` entry. */
 export const PROJECT_FORMAT = 'engraving-tools-project'
 

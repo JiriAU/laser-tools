@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { newProjectName, OLD_PROJECT_EXTENSIONS, PROJECT_EXTENSION } from '../src/shared/api'
 import { PROJECT_FORMAT, PROJECT_VERSION, readProjectFile, writeProjectFile } from '../src/renderer/src/app/projectFile'
 import { base64ToBytes, bytesToBase64 } from '../src/renderer/src/core/base64'
 import {
@@ -300,5 +301,27 @@ describe('tumbler project', () => {
     const a = worked()
     const b = { ...a, units: 'mm' as const, output: { ...a.output, mirror: false }, view: { ...a.view, tab: '2d' as const } }
     expect(projectKey(projectSettings(a), [])).toBe(projectKey(projectSettings(b), []))
+  })
+})
+
+describe('the ending of a project file', () => {
+  it('is not one an earlier version gave', () => {
+    expect(PROJECT_EXTENSION).toBe('ltproj')
+    expect(OLD_PROJECT_EXTENSIONS).toContain('etproj')
+    expect(OLD_PROJECT_EXTENSIONS).not.toContain(PROJECT_EXTENSION)
+  })
+
+  it('a project from an earlier version gets the ending of today when it is saved as a new file', () => {
+    expect(newProjectName('Camp mug.etproj')).toBe('Camp mug.ltproj')
+    expect(newProjectName('Camp mug.ETPROJ')).toBe('Camp mug.ltproj')
+    expect(newProjectName('v1.2 mug.etproj')).toBe('v1.2 mug.ltproj')
+  })
+
+  it('any other name is left as it is', () => {
+    expect(newProjectName('Camp mug.ltproj')).toBe('Camp mug.ltproj')
+    expect(newProjectName('Camp mug.json')).toBe('Camp mug.json')
+    expect(newProjectName('Camp mug')).toBe('Camp mug')
+    expect(newProjectName('etproj')).toBe('etproj')
+    expect(newProjectName('.etproj')).toBe('.etproj')
   })
 })

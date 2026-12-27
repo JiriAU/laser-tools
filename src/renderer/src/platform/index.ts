@@ -12,6 +12,7 @@ import {
   type OpenFileOptions,
   type OpenedFile,
   type OpenedProject,
+  OLD_PROJECT_EXTENSIONS,
   PROJECT_EXTENSION,
   type SaveFileOptions,
   type SaveProjectOptions,
@@ -76,7 +77,7 @@ const web: DesktopApi = {
   // A browser gives a page no lasting hold on a file: a project is opened with the file picker
   // and saved as a download, and there is no list of recent ones.
   async openProject(): Promise<OpenedProject | null> {
-    const file = (await pick({ filters: [{ name: 'Project', extensions: [PROJECT_EXTENSION] }] }, false))[0]
+    const file = (await pick({ filters: [{ name: 'Project', extensions: [PROJECT_EXTENSION, ...OLD_PROJECT_EXTENSIONS] }] }, false))[0]
     return file ? { path: null, name: file.name, text: new TextDecoder().decode(file.bytes) } : null
   },
   async openRecentProject(): Promise<OpenedProject> {

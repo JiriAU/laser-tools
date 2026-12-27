@@ -41,7 +41,7 @@ Things to know:
 - The portable exe cannot update itself; it offers the download page.
 - Versions before 0.5.0 have no updater and must be replaced by hand once.
 - Leave old releases on GitHub: the updater downloads only the parts of the installer that changed, and falls back to the whole file when the older release is gone.
-- The app was called Engraving Tools until 0.6.0. The package name, the app id, the data folder, the storage keys and the project format keep the old name, so settings and projects carry on. From 0.7.1 the program file is `Laser Tools.exe` too (`build.win.executableName`); it was `Engraving Tools.exe` before, kept then so that shortcuts and taskbar pins of installed copies went on working. Nobody had a copy installed when it changed.
+- The app was called Engraving Tools until 0.6.0. The package name, the app id, the data folder, the storage keys and the `format` entry inside a project file keep the old name, so settings and projects carry on. The ending of a project file's name did change, after 0.9.0: see "Projects" below. From 0.7.1 the program file is `Laser Tools.exe` too (`build.win.executableName`); it was `Engraving Tools.exe` before, kept then so that shortcuts and taskbar pins of installed copies went on working. Nobody had a copy installed when it changed.
 - The updater writes what it does to `update.log` in the app's data folder (`%APPDATA%\engraving-tools`).
 
 ## Speed
@@ -140,6 +140,8 @@ scripts/                   the smoke check, the speed check, the release command
 To add a tool, create a folder under `src/renderer/src/tools/` and add an entry to `src/renderer/src/app/toolRegistry.ts`, with its component as `toolPart(() => import('../tools/…'), 'NameOfTool')`: a tool's code is then read only when the tool is first opened (or in the background, once the window is quiet after the start), so that each tool added does not slow down the start. Do not import a tool's component, or code only it uses, from `app/` directly, or that code is read at the start again. Lay its settings out with `ToolPanel` and `PanelSection` from `app/Panels.tsx`. Give the entry a `project`, as `lazyProject(() => import('../tools/…/project'), 'nameOfProject')`, which lets the File menu save and open its work (see "Projects" below), and a `settings` component for its part of the Settings window.
 
 ### Projects
+
+A project file ends in `.ltproj` (`PROJECT_EXTENSION` in `src/shared/api.ts`). Until 0.9.0 it ended in `.etproj`, from the app's first name: those endings are listed in `OLD_PROJECT_EXTENSIONS`, the Open dialog offers them too, and Save writes such a file back under the name it has. Only a file that is new (Save as, a first save) gets today's ending, through `newProjectName`. What is inside the file did not change with the ending: it still says `"format": "engraving-tools-project"`, so every version reads the files of every other.
 
 Every tool has a project of its own, and `app/project.ts` keeps one open project for each: its file name, where it is, and whether it has changes. The File menu's New, Save and Save as work on the tool on screen. Open reads the file first, finds the tool it names (`tool` in the file), asks about that tool's unsaved work, and shows the tool. Closing asks about every tool whose project has a file and changes. A tool's project code is loaded like its component, when it is first wanted (`lazyProject`), and its project is followed for changes from the first time the tool is shown.
 

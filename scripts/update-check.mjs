@@ -290,7 +290,7 @@ try {
   check('installed: the old version installs into the trial folder', existsSync(installedExe) && fileVersion(installedExe).startsWith(OLD), fileVersion(installedExe))
 
   // a saved project, listed as a recent one so that no file dialog is needed
-  const projectFile = join(work, 'Trial badge.etproj')
+  const projectFile = join(work, 'Trial badge.ltproj')
   writeFileSync(
     projectFile,
     JSON.stringify({
@@ -314,7 +314,7 @@ try {
   const changed = await evaluate(`(async () => {
     document.querySelector('[data-menu="file"]').click()
     ${WAIT(300)}
-    Array.from(document.querySelectorAll('[role="menu"] [role^="menuitem"]')).find((b) => b.textContent.startsWith('Trial badge.etproj'))?.click()
+    Array.from(document.querySelectorAll('[role="menu"] [role^="menuitem"]')).find((b) => b.textContent.startsWith('Trial badge.ltproj'))?.click()
     ${WAIT(900)}
     Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Rotary type"] button')).find((b) => b.textContent === 'Chuck')?.click()
     ${WAIT(500)}
@@ -344,7 +344,7 @@ try {
   now = await evaluate(STATUS)
   check(
     'installed: Restart now asks to save first, and Cancel leaves the app open with nothing started',
-    asked === 'Updates | Save the changes to Trial badge.etproj? | ' && now.kind === 'ready' && !installerRunning() && runningCopies(installedExe) > 0,
+    asked === 'Updates | Save the changes to Trial badge.ltproj? | ' && now.kind === 'ready' && !installerRunning() && runningCopies(installedExe) > 0,
     `${asked} ${now.kind}`
   )
 

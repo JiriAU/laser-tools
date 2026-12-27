@@ -13,6 +13,7 @@ import {
   type OpenFileOptions,
   type OpenedFile,
   type OpenedProject,
+  OLD_PROJECT_EXTENSIONS,
   PROJECT_EXTENSION,
   PROJECT_FORMAT,
   type RecentProject,
@@ -25,7 +26,9 @@ import { quittingForUpdate, startUpdates } from './updates'
 
 const MAX_OPEN_BYTES = 200 * 1024 * 1024
 const MAX_RECENT = 8
-const PROJECT_FILTERS: FileFilter[] = [{ name: 'Laser Tools project', extensions: [PROJECT_EXTENSION] }]
+/** A project is saved under today's ending; one under an earlier ending still opens. */
+const SAVE_PROJECT_FILTERS: FileFilter[] = [{ name: 'Laser Tools project', extensions: [PROJECT_EXTENSION] }]
+const OPEN_PROJECT_FILTERS: FileFilter[] = [{ name: 'Laser Tools project', extensions: [PROJECT_EXTENSION, ...OLD_PROJECT_EXTENSIONS] }]
 
 /** Windows, by the id of their page, where closing now would lose work. */
 const unsaved = new Set<number>()
@@ -327,7 +330,7 @@ function registerIpc(): void {
     const result = await dialog.showOpenDialog(win, {
       title: 'Open project',
       properties: ['openFile'],
-      filters: [...PROJECT_FILTERS, { name: 'All files', extensions: ['*'] }]
+      filters: [...OPEN_PROJECT_FILTERS, { name: 'All files', extensions: ['*'] }]
     })
     if (result.canceled || result.filePaths.length === 0) return null
     return readProject(result.filePaths[0])
@@ -352,7 +355,7 @@ function registerIpc(): void {
         title: 'Save project',
         // beside the project it came from, or wherever a project was last saved
         defaultPath: known ? join(dirname(known), name) : name,
-        filters: PROJECT_FILTERS
+        filters: SAVE_PROJECT_FILTERS
       })
       if (result.canceled || !result.filePath) return null
       path = result.filePath
