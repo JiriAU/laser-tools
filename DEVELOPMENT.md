@@ -53,7 +53,7 @@ Work that can take more than a frame (about 16 ms) on a large design or photo be
 ## Code layout
 
 ```
-src/main, src/preload      Electron shell: window, file dialogs, project files, recent list, presets and data files, PDFs, updates
+src/main, src/preload      Electron shell: window, file dialogs, project files, recent list, presets and data files, updates
 src/shared                 the bridge between the two, as types; the update states and texts
 src/renderer/src/core      calculations, no interface code
   geometry/                tumbler profile, machine model, the four mappings, pattern layouts, keep-out zones,
@@ -77,7 +77,6 @@ src/renderer/src/core      calculations, no interface code
   namepuzzle/              name puzzles: letters from a font set touching or apart, loose parts joined, board, pocket, finger notches, knobs
   streetmap/               street maps: OpenStreetMap data read from Overpass (osm.ts), a sample town, streets grown by kind and clipped to a shape
   nest/                    sheet nesting: parts read from drawings (cut lines even-odd), true-shape packing on a grid with free runs per row
-  trace/                   image trace: threshold or k-means colours, speck removal, pixel-edge outlines, smoothing, curves
   topo/                    topographic maps: terrain tiles (terrain.ts: tiles to fetch, terrarium heights, sampling), contours by marching squares, layers, sample hills
   ornament/                cross-slot ornaments: built-in shapes, half slots to the middle, hanger tab, narrow-wall check, pieces crossed for 3D
   crate/                   stackable crates: finger joints, stacking tabs and pockets, hand holes, slats, a lid; parts packed onto sheets
@@ -85,7 +84,6 @@ src/renderer/src/core      calculations, no interface code
   soundwave/               a recording as loudness per slice, waveforms as bars, an outline or a ring, and the file with text and a QR code
   jig/                     pocket grids for batches of flat items
   materials.ts             measured materials: thickness and kerf
-  settingsLog.ts           the settings log: entries, search, import and export
   svg/                     reading, flattening, warping and writing SVG
   raster/                  image warping, photos as greys, tone and sharpening, dots, cropping, and writing PNG
   lineart/                 a photo as vector marks: halftone dots, hatch, crosshatch, a spiral, stipple
@@ -95,7 +93,6 @@ src/renderer/src/core      calculations, no interface code
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
   starmap/                 the sky for a place and moment: the star list, clock times and time zones, places, the chart
   placement/               a photo straightened by four marks, the camera behind it, thick items, artwork in its place, a sample photo
-  quote/                   pricing a job, machine time from a drawing, times as typed, money, the price list and saved quotes, the customer's sheet
   proof/                   proof pictures: where the camera stands, sheets of views, the timing of a clip
   video/                   writing MP4 and WebM files around encoded video
 src/renderer/src/tools     one folder per tool
@@ -106,7 +103,6 @@ src/renderer/src/tools     one folder per tool
   pattern-maker/           seamless patterns for a tumbler or a flat sheet
   generated-art/           mandalas, spirographs, mazes and knots
   cut-outline/             a cut line and hanging hole around artwork
-  image-trace/             a JPG or PNG traced into outlines, black and white or a layer a colour
   sheet-nesting/           parts from SVG files packed onto sheets, turned to fit
   inlay-maker/             pocket and plugs for an inlay, adjusted for kerf
   layered-art/             layered art and its 3D stack
@@ -133,11 +129,9 @@ src/renderer/src/tools     one folder per tool
   photo-placement/         artwork placed on an item of any shape from a photo of it
   jig-layout/              jigs for batches of flat items
   kerf-gauge/              the kerf test and fit gauge
-  settings-log/            the settings log
-  quote-calculator/        quotes: what a job costs and what to ask for it
 src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art, a straightened photo) are worked out there, off the window's thread
 src/renderer/src/ui        shared controls, the menu, the dialog, the side panel and the flat preview
-src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, the settings log, fonts)
+src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts)
 tests/                     unit tests for everything under core, for project files and for updates
 scripts/                   the smoke check, the speed check, the release command, the update trial, and scripts that make the app icon, the test font, the star map's star list and the third-party notices
 ```

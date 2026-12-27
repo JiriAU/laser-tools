@@ -126,10 +126,6 @@ const web: DesktopApi = {
     await file.write(data as BlobPart)
     await file.close()
   },
-  // a web page cannot print into a file by itself
-  async makePdf(): Promise<Uint8Array | null> {
-    return null
-  },
   async fetchMap(request: MapRequest): Promise<Uint8Array> {
     const f = mapFetch(request)
     const answer = await fetch(f.url, { method: f.method, body: f.body, headers: f.body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : undefined })

@@ -7,7 +7,7 @@ const GROUPS = [
   { id: 'b', name: 'Second' }
 ]
 const tool = (id: string, group: string, name: string, description = ''): ListedTool => ({ id, group, name, short: name.split(' ')[0], description })
-const LIST = [tool('one', 'a', 'Star map', 'The night sky'), tool('two', 'a', 'Pattern maker', 'Honeycomb and waves'), tool('three', 'b', 'Quote calculator', 'What to ask for a job')]
+const LIST = [tool('one', 'a', 'Star map', 'The night sky'), tool('two', 'a', 'Pattern maker', 'Honeycomb and waves'), tool('three', 'b', 'Jig layout', 'A pocket for each item')]
 const NONE = { pinned: [], hidden: [], folded: [] }
 const shape = (entries: ReturnType<typeof railEntries>): string[] => entries.map((e) => (e.kind === 'group' ? `[${e.name}${e.folded ? ` +${e.count}` : ''}]` : e.tool.id))
 
@@ -50,7 +50,7 @@ describe('finding a tool by name', () => {
   it('finds by the start of a word, the name first', () => {
     expect(findTools(LIST, GROUPS, 'sta').map((t) => t.id)).toEqual(['one'])
     expect(findTools(LIST, GROUPS, 'honey').map((t) => t.id)).toEqual(['two'])
-    expect(findTools(LIST, GROUPS, 'quote job').map((t) => t.id)).toEqual(['three'])
+    expect(findTools(LIST, GROUPS, 'pocket jig').map((t) => t.id)).toEqual(['three'])
     expect(findTools(LIST, GROUPS, 'second').map((t) => t.id)).toEqual(['three'])
   })
 

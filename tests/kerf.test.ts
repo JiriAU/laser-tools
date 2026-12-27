@@ -87,7 +87,7 @@ describe('kerf gauge test piece', () => {
 })
 
 describe('materials list', () => {
-  const ply: Omit<Material, 'id'> = { name: 'Birch ply', thickness: 3, kerfX: 0.15, kerfY: 0.2, note: '100% 8 mm/s', settingsId: '', measured: '2026-12-18' }
+  const ply: Omit<Material, 'id'> = { name: 'Birch ply', thickness: 3, kerfX: 0.15, kerfY: 0.2, note: '100% 8 mm/s', measured: '2026-12-18' }
 
   it('survives a round trip through its file', () => {
     const list = upsertMaterial([], ply, 'a')
@@ -99,7 +99,7 @@ describe('materials list', () => {
     expect(parseMaterials('not json')).toEqual([])
     expect(parseMaterials('{"materials": 5}')).toEqual([])
     const text = JSON.stringify({ materials: [{ id: 'a', name: 'Ok', thickness: 3, kerfX: 0.1, kerfY: 0.1 }, { id: 'b', name: 'No thickness', kerfX: 0.1, kerfY: 0.1 }] })
-    expect(parseMaterials(text)).toEqual([{ id: 'a', name: 'Ok', thickness: 3, kerfX: 0.1, kerfY: 0.1, note: '', settingsId: '', measured: '' }])
+    expect(parseMaterials(text)).toEqual([{ id: 'a', name: 'Ok', thickness: 3, kerfX: 0.1, kerfY: 0.1, note: '', measured: '' }])
   })
 
   it('replaces a measurement of the same material and thickness, and keeps other thicknesses', () => {

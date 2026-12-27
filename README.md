@@ -1,6 +1,6 @@
 # Laser Tools
 
-A desktop app with helper tools for laser engraving and cutting. The first tool corrects artwork for tapered tumblers on a rotary, and can repeat a job for every name in a list. The others prepare photos, make patterns and generated art, cut outlines, inlays, layered art, stencils, monograms, signs and tags, stands, stackable crates, puzzles, sound wave art and star maps, place artwork on an item from a photo of it, lay out jigs, measure the kerf of a material, keep a log of settings that worked, and price a job.
+A desktop app with helper tools for laser engraving and cutting. The first tool corrects artwork for tapered tumblers on a rotary, and can repeat a job for every name in a list. The others prepare photos, make patterns and generated art, cut outlines, inlays, layered art, stencils, monograms, signs and tags, stands, stackable crates, puzzles, sound wave art and star maps, place artwork on an item from a photo of it, lay out jigs, and measure the kerf of a material.
 
 ## Get the app
 
@@ -46,7 +46,7 @@ Projects belong to the tumbler tool. While another tool is on screen the project
 
 ### Settings
 
-Settings belong to the app, not to a project: opening, saving or starting a project leaves them as they are. They are the units, whether sizes are diameters or circumferences, the drawing program, the image resolution, which way the rim points, the mirror setting, the rotary's support span and the smallest line the laser draws. The ones needed while working are in the panels as well; Settings has them all in one place, with a button to restore the defaults. Below them are the quote calculator's settings: the currency, the tax, and who quotes are from. At the end, Updates has the switch for checking when the app starts and a button to check now.
+Settings belong to the app, not to a project: opening, saving or starting a project leaves them as they are. They are the units, whether sizes are diameters or circumferences, the drawing program, the image resolution, which way the rim points, the mirror setting, the rotary's support span and the smallest line the laser draws. The ones needed while working are in the panels as well; Settings has them all in one place, with a button to restore the defaults. At the end, Updates has the switch for checking when the app starts and a button to check now.
 
 ### Panels
 
@@ -236,16 +236,6 @@ Single pieces made from rules and a few settings: mandalas, spirograph curves, m
 - **Maze**: square (in at the top left, out at the bottom right) or round (in from the outside, to the middle), with exactly one way through, dug at random from a seed. The same seed gives the same maze. The way through can be shown as a green guide that is not lasered, for an answer sheet.
 - **Knot**: Celtic knotwork as a panel or bent round into a ring. Bands cross on the slant and turn back at the edges, going over and under in turn; where a band goes under, it stops short of the one on top by the gap. The tool says how many separate bands the knot has and how many crossings. For a ring it says how many cells round keep the cells square.
 - **Output**: engraved (filled shapes in black), outlined (only the edges, as black lines of a thickness), scored (thin blue lines: edges, or the middle lines of a spirograph or a maze) or cut out (red lines). A mandala that is cut out has to join up; the tool counts the pieces and warns. A maze that is cut out becomes a board with its paths cut away: with one way through there are no loops, so no wall stands loose and the board stays in one piece. Glue it on a second board for a ball maze.
-
-## Image trace
-
-A customer sends a JPG or PNG logo; cutting and clean engraving need outlines. Open the picture (or try the sample logo) and the tool traces it into curves, ready to engrave, cut or score. The tracing is the app's own code (no Potrace).
-
-- **Black and white**: everything darker than the threshold becomes one layer. The threshold is found from the picture unless you set it; "Trace the light parts instead" swaps them, for a white logo on a dark ground. A see-through part of a PNG counts as white.
-- **Colours**: the main colours are found (2 to 8, counting the background), and each becomes a layer of its own in its own colour. The colour round the edge of the picture is left out unless you keep it. Two colours that come out nearly the same are pointed out; fewer colours trace more cleanly.
-- **Clean up**: specks and pinholes smaller than an area (0.5 mm² to start) join what is around them. Edges are found between the pixels from their greys, so the soft edge of a logo gives a smooth line. Smoothing evens them out further (0 follows the picture as it is, 1 to 2 suits most logos), and the curve accuracy sets how closely the curves follow. Detail is the number of pixels on the picture's longest side that it is traced at (800 to start; more is slower).
-- **Size and save**: give the width; the height follows the picture. Save as filled shapes in their colours (to engrave), red outlines (to cut) or blue outlines (to score), in one file with a group a colour, or a file for each colour. A filled file opens in the inlay maker and in layered art as it is.
-- "Show the picture under them" lays the traced edges over the picture, to see where they run.
 
 ## Cut outline
 
@@ -576,40 +566,6 @@ A laser burns away a thin strip of material, the kerf, so a cut slot comes out w
 1. Enter the material and its measured thickness, and save the test piece. It is a plate with a row of slots along the top (X) and another down the side (Y), each slot a little narrower than the one before, and a loose tab. Red lines are cut; blue numbers are scored.
 2. Cut it, push the tab edge-on into the slots, and pick the slot that fits snugly in each row. The app shows the kerf across and along the sheet, which can differ when the beam is not round.
 3. Save it. Materials are kept in `materials.json` in the app's user data folder, next to the tumbler presets.
-
-## Settings log
-
-A notebook of laser settings you have tried: the item and material, the laser module, engrave, score or cut, power, speed, lines per cm, passes, rotary, how it came out, notes and a photo. Failed tests belong in it too. The search box finds entries by any words in any field.
-
-The log is kept in `settings-log.json` in the app's user data folder. Photos are stored inside it as small copies, so Export gives one file that holds everything, for backup or another computer. Import merges a file into the log: entries are matched up, and of two versions the one changed last is kept.
-
-The kerf tool can tie a material's kerf to a cut entry in the log.
-
-## Quote calculator
-
-Works out what to ask for a job, for one item and for the whole batch: material, machine time, your own time, anything else the job takes, a markup and tax.
-
-1. **Job**: what is made, for whom, a quote number and the quantity. "Also price for" takes other quantities ("10, 25, 50") to price beside it, since the set-up is shared out over more items.
-2. **Material**: one line for each material from the price list. For a sheet, type the piece of it one item uses up, with the gap to the next one; the tool says how many fit a sheet. It charges the share of the sheet that is used, or every sheet that is started if you tick that. A blank bought by the piece is counted per item. "Items that go wrong" pays for the material of the ones that are spoiled.
-3. **Machine time**, either typed in or estimated:
-   - *Typed in*: the time laser software shows once the job is prepared. `12:30`, `1:02:30`, `12.5` (minutes) and `1h 5m` are all understood.
-   - *From the artwork*: open or drop the SVG of one run, at its real size. Each colour is listed with what it is for (engrave, score, cut or left out; red lines are taken as cuts, blue as scoring, green guides are left out, as in files made by this app). Speeds, lines per cm and passes can be typed or taken from an entry of the settings log. Engraving time is the area the head sweeps (every row from its first shape to its last, gaps included) times the lines per cm, divided by the speed; lines take their length divided by the speed, once per pass.
-   - "Items made in one run" shares the time of a run out over the items it makes.
-4. **Your time**: minutes once for the job (drawing, files, setting up) and minutes for every item (loading, cleaning, packing).
-5. **Other costs**: anything else, for each item or once for the job.
-6. **Price**: a markup on the cost, or the margin of the price that is yours, and notes for the customer.
-
-The **Costs** view shows every cost for one item and for the batch, what is left for you, the tax and the price. The price of one item is rounded with the tax in it, because that is the number the customer is told, so an item's price times the quantity is exactly the total. The **Customer sheet** view shows the quote as the customer gets it, without the costs: Save as a PDF writes it as one page (A4, or Letter when the app works in inches), and Copy as text puts the same on the clipboard for an email or a message.
-
-The right panel holds what stays the same from quote to quote:
-
-- **Saved quotes**: a saved quote keeps the job and the price it came to. Opening one prices it again with the price list as it is now, and says so when the price has moved. Copy starts a new quote from it.
-- **Rates**: what an hour of the laser and an hour of your time are charged at, the least a job is priced at, the markup a new quote starts with, and what an item's price is rounded to.
-- **Materials**: the price list. A sheet has a price and a size; a blank has a price for one.
-
-The currency, the tax and its name, who quotes are from, how long a quoted price holds and the lines at the foot of every quote are in Settings. The price list and what was learned about times are kept in `prices.json`, the saved quotes in `quotes.json`, both in the app's user data folder. A quote is not part of a tumbler project file.
-
-The estimate from artwork leaves out speeding up, slowing down and the moves between shapes, so it comes out short. After a job has run, type what it really took into "It really took" and press Learn: later estimates are multiplied by how much longer the last eight timed jobs took than estimated. How close the estimate comes to xTool Studio's own time has not been tried on a machine; until a few jobs have been timed, the typed-in time is the one to trust.
 
 ## Licence
 

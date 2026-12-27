@@ -10,7 +10,6 @@
  */
 import type { MapData } from '../core/streetmap/osm'
 import { type NestOptions, type NestPart, type Nested, nest } from '../core/nest/nest'
-import { type TraceImage, type TraceOptions, type Traced, trace } from '../core/trace/trace'
 import type { ElevationGrid } from '../core/topo/terrain'
 import { type TopoMap, type TopoOptions, makeTopoMap } from '../core/topo/topo'
 import { type StreetMap, type StreetMapOptions, makeStreetMap } from '../core/streetmap/streetmap'
@@ -120,11 +119,6 @@ export interface NestJob {
   options: NestOptions
 }
 
-export interface TraceJob {
-  image: Kept<TraceImage>
-  options: TraceOptions
-}
-
 export interface StreetMapJob {
   data: Kept<MapData>
   options: StreetMapOptions
@@ -154,10 +148,6 @@ export const JOBS = {
       job.parts.map((p, i) => ({ ...p, count: job.counts[i] ?? 0 })),
       job.options
     )
-  },
-
-  trace(job: Unkept<TraceJob>): Traced {
-    return trace(job.image, job.options)
   },
 
   topo(job: Unkept<TopoJob>): TopoMap {
@@ -243,8 +233,6 @@ export type JobName = keyof typeof JOBS
 /** What a tool sends for a job: its input, with Kept in place of the large parts. */
 export type JobInput<N extends JobName> = N extends 'nest'
   ? NestJob
-  : N extends 'trace'
-  ? TraceJob
   : N extends 'topo'
   ? TopoJob
   : N extends 'streetMap'

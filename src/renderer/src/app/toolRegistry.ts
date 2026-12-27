@@ -1,4 +1,4 @@
-import { AudioLines, Baby, Boxes, Calculator, Cog, Contrast, CupSoda, Flower, Globe, Grid3x3, Hexagon, Layers, LayoutGrid, LocateFixed, Map as MapIcon, Mountain, NotebookPen, Package, PackageOpen, Presentation, Proportions, PenTool, Puzzle, Ruler, Scissors, Shapes, Sparkles, Spline, SprayCan, SquaresSubtract, SquareUser, Stamp, Tags, TreePine } from 'lucide-react'
+import { AudioLines, Baby, Boxes, Cog, Contrast, CupSoda, Flower, Globe, Grid3x3, Hexagon, Layers, LayoutGrid, LocateFixed, Map as MapIcon, Mountain, Package, PackageOpen, Presentation, Proportions, Puzzle, Ruler, Scissors, Shapes, Sparkles, Spline, SprayCan, SquaresSubtract, SquareUser, Stamp, Tags, TreePine } from 'lucide-react'
 import { tumblerProject } from '../tools/tapered-tumbler/project'
 import { type ToolDefinition, type ToolGroup, toolPart } from './tool'
 
@@ -90,15 +90,6 @@ export const TOOLS: ToolDefinition[] = [
     description: 'The streets of a place from OpenStreetMap, main roads wider, in a circle, heart or an outline of your own, for coasters, frames and tumblers.',
     icon: MapIcon,
     component: toolPart(() => import('../tools/street-map/StreetMapTool'), 'StreetMapTool')
-  },
-  {
-    id: 'image-trace',
-    group: 'artwork',
-    name: 'Image trace',
-    short: 'Trace',
-    description: 'A JPG or PNG logo turned into clean outlines, black and white or a layer a colour, ready to engrave, cut or score.',
-    icon: PenTool,
-    component: toolPart(() => import('../tools/image-trace/ImageTraceTool'), 'ImageTraceTool')
   },
   {
     id: 'cut-outline',
@@ -306,24 +297,5 @@ export const TOOLS: ToolDefinition[] = [
     description: 'Measure how much the laser burns away in a material, and save it for tools that cut joints.',
     icon: Ruler,
     component: toolPart(() => import('../tools/kerf-gauge/KerfGaugeTool'), 'KerfGaugeTool')
-  },
-  {
-    id: 'settings-log',
-    group: 'workshop',
-    name: 'Settings log',
-    short: 'Log',
-    description: 'A notebook of laser settings you have tried, on what, and how they came out.',
-    icon: NotebookPen,
-    component: toolPart(() => import('../tools/settings-log/SettingsLogTool'), 'SettingsLogTool')
-  },
-  {
-    id: 'quote-calculator',
-    group: 'workshop',
-    name: 'Quote calculator',
-    short: 'Quote',
-    description: 'What to ask for a job: material, machine time, your own time, markup and tax, for one item and for the batch.',
-    icon: Calculator,
-    component: toolPart(() => import('../tools/quote-calculator/QuoteCalculatorTool'), 'QuoteCalculatorTool'),
-    settings: toolPart(() => import('../tools/quote-calculator/AppSettings'), 'QuoteAppSettings')
   }
 ]

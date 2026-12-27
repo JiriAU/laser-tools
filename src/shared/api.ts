@@ -58,7 +58,7 @@ export interface RecentProject {
   folder: string
 }
 /** Lists the app keeps in its user data folder, each in a file of its own. */
-export type DataFile = 'materials' | 'settings-log' | 'fonts' | 'tag-templates' | 'prices' | 'quotes' | 'hinges'
+export type DataFile = 'materials' | 'fonts' | 'tag-templates' | 'hinges'
 
 /** A folder the user chose to save a batch of files into. The id stands for it until the app closes. */
 /**
@@ -109,11 +109,6 @@ export interface DesktopApi {
   chooseFolder(title: string): Promise<ChosenFolder | null>
   /** Write one file of a batch into a chosen folder, replacing a file of the same name. */
   writeToFolder(folderId: string, fileName: string, data: string | Uint8Array): Promise<void>
-  /**
-   * Turn a page of HTML into a PDF, on the paper size the page asks for. No script in the page runs
-   * and nothing it points to is fetched. Null where PDFs cannot be made (in a browser).
-   */
-  makePdf(html: string): Promise<Uint8Array | null>
   /** Fetch map data (see MapRequest). Throws a readable message when offline or refused. */
   fetchMap(request: MapRequest): Promise<Uint8Array>
   /** Where app updates stand. How the last restart-to-update went is told once, by the first call after it. */
@@ -151,7 +146,6 @@ export const IPC = {
   saveData: 'data:save',
   chooseFolder: 'folder:choose',
   writeToFolder: 'folder:write',
-  makePdf: 'pdf:make',
   fetchMap: 'map:fetch',
   updateStatus: 'updates:status',
   checkForUpdates: 'updates:check',

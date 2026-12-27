@@ -184,11 +184,8 @@ async function writeProject(path: string, text: string): Promise<void> {
 /** Each list has a file of its own, so one build of the app cannot reset another's data through a shared store. */
 const DATA_FILES: Record<DataFile, string> = {
   materials: 'materials.json',
-  'settings-log': 'settings-log.json',
   fonts: 'fonts.json',
   'tag-templates': 'tag-templates.json',
-  prices: 'prices.json',
-  quotes: 'quotes.json',
   hinges: 'hinges.json'
 }
 
@@ -245,25 +242,6 @@ async function fetchMap(request: unknown): Promise<Uint8Array> {
 function dataPath(file: unknown): string {
   if (typeof file !== 'string' || !Object.hasOwn(DATA_FILES, file)) throw new Error('Unknown data file.')
   return join(app.getPath('userData'), DATA_FILES[file as DataFile])
-}
-
-/**
- * Turn a page of HTML into a PDF. The page is loaded in a window nobody sees, with a session of
- * its own that is forgotten afterwards: no script in it runs and nothing it points to is fetched.
- */
-async function htmlToPdf(html: string): Promise<Uint8Array> {
-  const page = new BrowserWindow({
-    show: false,
-    webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'pdf' }
-  })
-  try {
-    page.webContents.session.webRequest.onBeforeRequest((details, done) => done({ cancel: !details.url.startsWith('data:') }))
-    page.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-    return new Uint8Array(await page.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true }))
-  } finally {
-    page.destroy()
-  }
 }
 
 function registerIpc(): void {
@@ -418,11 +396,6 @@ function registerIpc(): void {
   })
 
   ipcMain.handle(IPC.fetchMap, (_event, request: unknown): Promise<Uint8Array> => fetchMap(request))
-
-  ipcMain.handle(IPC.makePdf, async (_event, html: unknown): Promise<Uint8Array> => {
-    if (typeof html !== 'string' || html.length === 0 || html.length > 500_000) throw new Error('That page cannot be made into a PDF.')
-    return htmlToPdf(html)
-  })
 
   ipcMain.handle(IPC.chooseFolder, async (event, title: unknown): Promise<ChosenFolder | null> => {
     const win = BrowserWindow.fromWebContents(event.sender)

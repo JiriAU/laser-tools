@@ -13,8 +13,6 @@ export interface Material {
   kerfY: number
   /** the cut settings the kerf was measured with, in the user's words */
   note: string
-  /** id of the settings log entry with those cut settings, or an empty string */
-  settingsId: string
   /** ISO date of the measurement */
   measured: string
 }
@@ -45,7 +43,6 @@ export function parseMaterials(text: string | null): Material[] {
       kerfX: m.kerfX,
       kerfY: m.kerfY,
       note: typeof m.note === 'string' ? m.note : '',
-      settingsId: typeof m.settingsId === 'string' ? m.settingsId : '',
       measured: typeof m.measured === 'string' ? m.measured : ''
     }))
   } catch {
