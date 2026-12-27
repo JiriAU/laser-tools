@@ -1602,6 +1602,48 @@ try {
   )
   await shot('tool-street-map')
 
+  // The street map as a stack: the sample town's bay, lake and river cut out over a whole sheet, a sheet for the parks between, and one file a sheet.
+  const streetStack = await evaluate(`(async () => {
+    const tap = (b, what) => { if (!b) throw new Error('street map has no ' + what); b.click() }
+    const sheets = () => document.querySelector('[data-street-map]')?.getAttribute('data-sheets')
+    const toggle = (label) => Array.from(document.querySelectorAll('label')).find((l) => l.textContent.trim() === label)?.querySelector('input')
+    const flat = sheets()
+    tap(${RADIO('Make', 'A stack')}, 'A stack')
+    ${UNTIL(`sheets() === '2'`)}
+    const two = sheets()
+    const hidden = !toggle('Cut the shape out') && !toggle('The sea, lakes and wide rivers filled') && !${BUTTON('Use on the tumbler')}
+    tap(toggle('A sheet for the parks between the two'), 'the toggle for the parks')
+    ${UNTIL(`sheets() === '3'`)}
+    const facts = document.querySelector('[data-street-map]')?.textContent ?? ''
+    const before = document.querySelector('[role="status"]')?.textContent ?? ''
+    tap(${BUTTON('Save 3 files…')}, 'Save 3 files')
+    let saved = ''
+    for (let i = 0; i < 40 && (!saved || saved === before); i++) {
+      ${WAIT(250)}
+      saved = document.querySelector('[role="status"]')?.textContent ?? ''
+    }
+    return [flat, two, hidden, sheets(), facts.includes('Sheet 1Water, underneath') && facts.includes('Sheet 2Parks') && facts.includes('Sheet 3Streets'), saved].join('|')
+  })()`)
+  await shot('tool-street-map-stack')
+  const sheetFile = (name) => (existsSync(join(exportDir, name)) ? readFileSync(join(exportDir, name), 'utf8') : '')
+  const waterSheet = sheetFile('street map Sydney sheet 1 of 3 water.svg')
+  const parksSheet = sheetFile('street map Sydney sheet 2 of 3 parks.svg')
+  const streetsSheet = sheetFile('street map Sydney sheet 3 of 3 streets.svg')
+  check(
+    'street map makes a stack: the water cut out over a whole sheet, a sheet for the parks, and a file a sheet with its holes, outlines and guides',
+    /^0\|2\|true\|3\|true\|Saved 3 files/.test(streetStack) &&
+      [waterSheet, parksSheet, streetsSheet].every((f) => f.includes('OpenStreetMap contributors') && f.includes('id="cut-last"')) &&
+      waterSheet.includes('id="score"') && !waterSheet.includes('id="cut"') && !waterSheet.includes('id="engrave"') &&
+      parksSheet.includes('id="cut"') && parksSheet.includes('id="score"') && !parksSheet.includes('id="engrave"') &&
+      streetsSheet.includes('id="cut"') && streetsSheet.includes('id="engrave"') && !streetsSheet.includes('id="score"'),
+    streetStack
+  )
+  await evaluate(`(async () => {
+    Array.from(document.querySelectorAll('label')).find((l) => l.textContent.trim() === 'A sheet for the parks between the two')?.querySelector('input')?.click()
+    ${RADIO('Make', 'One sheet')}?.click()
+    ${WAIT(400)}
+  })()`)
+
   // The topographic map: heights fetched through the app where the network allows, the sample hills in layers, the stack in 3D, and one file a layer.
   const topo = await evaluate(`(async () => {
     ${TOOL('Topo map')}

@@ -47,7 +47,8 @@ export const streetMapProject = settingsProject<StreetMapSettings>({
   blank: STREET_MAP_SETTINGS,
   choices: {
     shape: { circle: true, rectangle: true, heart: true, outline: true },
-    mode: { streets: true, ground: true }
+    mode: { streets: true, ground: true },
+    make: { sheet: true, stack: true }
   },
   pieces: [streets, outline],
   name: (s) => `street map ${s.placeId === 'typed' ? s.placeName.trim() || `${s.lat.toFixed(2)} ${s.lon.toFixed(2)}` : s.placeId.replace(/-/g, ' ')}`

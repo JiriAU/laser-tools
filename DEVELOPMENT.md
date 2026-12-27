@@ -75,7 +75,7 @@ src/renderer/src/core      calculations, no interface code
   split/                   big signs split into pieces that fit the bed: jigsaw, dovetail and straight joins, backing board, art and marks per piece
   dieline/                 card boxes flat: tuck-end, pillow and gift boxes, cut outlines and score lines, logo space
   namepuzzle/              name puzzles: letters from a font set touching or apart, loose parts joined, board, pocket, finger notches, knobs
-  streetmap/               street maps: OpenStreetMap data read from Overpass (osm.ts), a sample town, streets grown by kind and clipped to a shape
+  streetmap/               street maps: OpenStreetMap data read from Overpass (osm.ts), a sample town, streets grown by kind and clipped to a shape, the sea worked out from the lines of coast (sea.ts), and the sheets of a stack with the water cut out
   nest/                    sheet nesting: parts read from drawings (cut lines even-odd), true-shape packing on a grid with free runs per row
   topo/                    topographic maps: terrain tiles (terrain.ts: tiles to fetch, terrarium heights, sampling), contours by marching squares, layers, sample hills
   ornament/                cross-slot ornaments: built-in shapes, half slots to the middle, hanger tab, narrow-wall check, pieces crossed for 3D

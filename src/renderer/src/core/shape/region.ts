@@ -8,7 +8,7 @@
  * joins shapes (cut outlines, inlays, stencil bridges, layers) goes through it.
  */
 
-import { ClipType, EndType, FillRule, JoinType, areaD, booleanOpD, inflatePathsD } from 'clipper2-ts'
+import { ClipType, ClipperD, EndType, FillRule, JoinType, areaD, booleanOpD, inflatePathsD } from 'clipper2-ts'
 import { type Pt, type Subpath, cubicsOf, evalCubic, lineSeg } from '../bezier/cubic'
 import { applyMatrix } from '../svg/transform'
 import type { FlatGroup, FlatNode, Rect } from '../svg/types'
@@ -49,6 +49,14 @@ export function evenOddRegion(rings: Ring[]): Region {
   return booleanOpD(ClipType.Union, rings.filter((r) => r.length >= 3), null, FillRule.EvenOdd, PRECISION)
 }
 
+/**
+ * A ring turned to run the way outer rings do. Rings from elsewhere run
+ * either way, and `unite` counts one that runs backwards against the others.
+ */
+export function outward(ring: Ring): Ring {
+  return areaD(ring) < 0 ? [...ring].reverse() : ring
+}
+
 /** Everything covered by any of the regions. */
 export function unite(...regions: Region[]): Region {
   return booleanOpD(ClipType.Union, regions.flat(), null, FillRule.NonZero, PRECISION)
@@ -62,6 +70,22 @@ export function subtract(a: Region, b: Region): Region {
 /** Where the two regions overlap. */
 export function overlap(a: Region, b: Region): Region {
   return booleanOpD(ClipType.Intersection, a, b, FillRule.NonZero, PRECISION)
+}
+
+/**
+ * The parts of lines that lie inside a region, as open lines. A closed line
+ * is given with its first point again at its end.
+ */
+export function linesWithin(lines: Pt[][], region: Region): Pt[][] {
+  const paths = lines.filter((line) => line.length >= 2)
+  if (paths.length === 0 || region.length === 0) return []
+  const clipper = new ClipperD(PRECISION)
+  clipper.addOpenSubjectPaths(paths)
+  clipper.addClipPaths(region)
+  const closed: Ring[] = []
+  const open: Pt[][] = []
+  clipper.execute(ClipType.Intersection, FillRule.NonZero, closed, open)
+  return open
 }
 
 /**

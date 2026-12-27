@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Box, MapData, RoadClass } from '../../core/streetmap/osm'
-import { type MapMode, type MapShape, STREET_WIDTHS } from '../../core/streetmap/streetmap'
+import { type MapMake, type MapMode, type MapShape, STREET_WIDTHS } from '../../core/streetmap/streetmap'
 import type { Region } from '../../core/shape/region'
 import type { SourceFile } from '../../app/toolProject'
 
@@ -25,6 +25,16 @@ export interface StreetMapSettings {
   mode: MapMode
   border: number
   cutOut: boolean
+  /** one engraved sheet, or sheets to stack with the water cut out */
+  make: MapMake
+  /** in a stack: a sheet of their own for the parks */
+  parkSheet: boolean
+  /** in a stack: how wide the sheet stays under a street that crosses water; 0 cuts the streets away there */
+  bridge: number
+  /** in a stack: loose pieces and holes smaller than this are left out, in mm² */
+  smallest: number
+  /** in a stack: where the next sheet lies, scored on each */
+  guides: boolean
 }
 
 /** Sydney's centre, 1 km round, on a 100 mm coaster with a 2 mm border, cut out. */
@@ -44,7 +54,12 @@ export const STREET_MAP_SETTINGS: StreetMapSettings = {
   parks: false,
   mode: 'streets',
   border: 2,
-  cutOut: true
+  cutOut: true,
+  make: 'sheet',
+  parkSheet: false,
+  bridge: 1.6,
+  smallest: 4,
+  guides: true
 }
 
 export const useStreetMap = create<StreetMapSettings & { patch(p: Partial<StreetMapSettings>): void }>()(

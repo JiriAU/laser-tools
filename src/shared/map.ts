@@ -34,9 +34,14 @@ export function overpassQuery(box: { south: number; west: number; north: number;
     `  way["highway"](${b});`,
     `  way["natural"="water"](${b});`,
     `  relation["natural"="water"](${b});`,
+    `  way["natural"="coastline"](${b});`,
     `  way["waterway"~"^(river|canal|stream|riverbank)$"](${b});`,
     `  way["leisure"~"^(park|garden)$"](${b});`,
+    `  relation["leisure"~"^(park|garden)$"](${b});`,
     `  way["landuse"~"^(forest|grass|recreation_ground)$"](${b});`,
+    `  relation["landuse"~"^(forest|grass|recreation_ground)$"](${b});`,
+    `  way["natural"="wood"](${b});`,
+    `  relation["natural"="wood"](${b});`,
     `  way["railway"="rail"](${b});`,
     ');',
     'out geom;'
@@ -51,7 +56,8 @@ export function mapFetch(request: MapRequest): { url: string; method: 'GET' | 'P
     if (!ok || south < -90 || north > 90 || west < -180 || east > 180 || north <= south || east <= west) throw new Error('That is not a place on the earth.')
     if (north - south > MOST_DEGREES || east - west > MOST_DEGREES) throw new Error('That area is too large to fetch at once: make it smaller.')
     const body = `data=${encodeURIComponent(overpassQuery(request))}`
-    return { url: OVERPASS_URL, method: 'POST', body, key: `streets ${[south, west, north, east].map((v) => v.toFixed(5)).join(' ')}` }
+    // The key says which question was asked: answers kept from the question before this one, which left out the coast, are not taken for it.
+    return { url: OVERPASS_URL, method: 'POST', body, key: `streets2 ${[south, west, north, east].map((v) => v.toFixed(5)).join(' ')}` }
   }
   if (request && request.kind === 'elevation') {
     const { z, x, y } = request

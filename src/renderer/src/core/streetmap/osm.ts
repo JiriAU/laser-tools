@@ -1,7 +1,8 @@
 /**
  * OpenStreetMap data for a street map: the question put to an Overpass
  * server for a box round a place, and its answer read into streets, water,
- * parks and railways as lines of latitude and longitude.
+ * the coast of the sea, parks and railways as lines of latitude and
+ * longitude.
  *
  * OpenStreetMap data is under the Open Database Licence: anything made from
  * it must say "© OpenStreetMap contributors" (OSM_CREDIT).
@@ -52,14 +53,29 @@ const HIGHWAY: Record<string, RoadClass> = {
   bridleway: 'path'
 }
 
+/** A line on the map. One in a tunnel is drawn like any other, but it does not cross water as a bridge does. */
+export interface MapLine {
+  line: LatLon[]
+  tunnel?: boolean
+}
+
+/**
+ * One lake, harbour or park: its rings, holes among them, filled even-odd.
+ * Areas lie over one another (a harbour is drawn as a whole and again as its
+ * bays), so each is filled by itself before they are put together.
+ */
+export type MapArea = LatLon[][]
+
 export interface MapData {
-  roads: { cls: RoadClass; line: LatLon[] }[]
+  roads: (MapLine & { cls: RoadClass })[]
   /** rivers and canals as lines */
-  rivers: LatLon[][]
-  /** lakes, ponds and wide rivers as areas: rings, holes among them, filled even-odd */
-  water: LatLon[][]
-  parks: LatLon[][]
-  rail: LatLon[][]
+  rivers: MapLine[]
+  /** lakes, ponds, harbours and wide rivers */
+  water: MapArea[]
+  parks: MapArea[]
+  rail: MapLine[]
+  /** the edge of the sea, as OpenStreetMap draws it: the land on the left of each line and the sea on its right */
+  coast: LatLon[][]
 }
 
 /** A box round a place, `radius` metres each way. */
@@ -112,6 +128,10 @@ export function joinRings(lines: LatLon[][]): LatLon[][] {
   return rings
 }
 
+const underground = (tags: Record<string, string>): boolean => tags.tunnel !== undefined && tags.tunnel !== 'no'
+/** Parks, gardens, grass and woods: what a map shows green. */
+const green = (tags: Record<string, string>): boolean => tags.leisure === 'park' || tags.leisure === 'garden' || !!tags.landuse || tags.natural === 'wood'
+
 /** Read an Overpass answer (JSON with geometry). Throws a readable message on anything else. */
 export function parseOverpass(text: string): MapData {
   let json: { elements?: unknown[] }
@@ -121,23 +141,25 @@ export function parseOverpass(text: string): MapData {
     throw new Error('That is not map data from an Overpass server (JSON was expected).')
   }
   if (!json || !Array.isArray(json.elements)) throw new Error('That is not map data from an Overpass server: it has no elements.')
-  const data: MapData = { roads: [], rivers: [], water: [], parks: [], rail: [] }
+  const data: MapData = { roads: [], rivers: [], water: [], parks: [], rail: [], coast: [] }
   for (const e of json.elements as (OverpassWay | OverpassRelation)[]) {
     const tags = e.tags ?? {}
     if (e.type === 'way') {
       const line = points(e.geometry)
       if (line.length < 2) continue
+      const tunnel = underground(tags) ? { tunnel: true } : {}
       const cls = tags.highway ? HIGHWAY[tags.highway] : undefined
-      if (cls && tags.area !== 'yes') data.roads.push({ cls, line })
+      if (tags.natural === 'coastline') data.coast.push(line)
+      else if (cls && tags.area !== 'yes') data.roads.push({ cls, line, ...tunnel })
       else if (tags.natural === 'water' || tags.waterway === 'riverbank') {
-        if (closed(line)) data.water.push(line)
-      } else if (tags.waterway) data.rivers.push(line)
-      else if (tags.leisure === 'park' || tags.leisure === 'garden' || tags.landuse) {
-        if (closed(line)) data.parks.push(line)
-      } else if (tags.railway === 'rail' && tags.service === undefined) data.rail.push(line)
-    } else if (e.type === 'relation' && tags.natural === 'water') {
-      const lines = (e.members ?? []).filter((m) => m.type === 'way').map((m) => points(m.geometry))
-      data.water.push(...joinRings(lines))
+        if (closed(line)) data.water.push([line])
+      } else if (tags.waterway) data.rivers.push({ line, ...tunnel })
+      else if (green(tags)) {
+        if (closed(line)) data.parks.push([line])
+      } else if (tags.railway === 'rail' && tags.service === undefined) data.rail.push({ line, ...tunnel })
+    } else if (e.type === 'relation' && (tags.natural === 'water' || green(tags))) {
+      const rings = joinRings((e.members ?? []).filter((m) => m.type === 'way').map((m) => points(m.geometry)))
+      if (rings.length) (tags.natural === 'water' ? data.water : data.parks).push(rings)
     }
   }
   return data
@@ -145,5 +167,5 @@ export function parseOverpass(text: string): MapData {
 
 /** How many things the data holds, to tell the user. */
 export function countOf(data: MapData): number {
-  return data.roads.length + data.rivers.length + data.water.length + data.parks.length + data.rail.length
+  return data.roads.length + data.rivers.length + data.water.length + data.parks.length + data.rail.length + data.coast.length
 }

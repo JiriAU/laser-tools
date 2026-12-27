@@ -7,13 +7,14 @@ import { fileBase, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { StreetMapJob } from '../../background/jobs'
-import { regionToCurves } from '../../core/shape/fitCurves'
-import { type Region, regionArea } from '../../core/shape/region'
+import type { Pt } from '../../core/bezier/cubic'
+import { fitLine, regionToCurves } from '../../core/shape/fitCurves'
+import { type Region, holesOf, regionArea, withoutHoles } from '../../core/shape/region'
 import { PLACES, describeLatLon } from '../../core/starmap/places'
 import { OSM_CREDIT, OSM_LICENCE, ROAD_CLASSES, type RoadClass, boxAround, countOf } from '../../core/streetmap/osm'
 import { sampleTown } from '../../core/streetmap/sample'
-import type { MapMode, MapShape, StreetMap } from '../../core/streetmap/streetmap'
-import { CUT_COLOR, cutStyle, engraveStyle } from '../../core/svg/laser'
+import type { MapMake, MapMode, MapShape, MapSheet, StreetMap } from '../../core/streetmap/streetmap'
+import { CUT_COLOR, CUT_LAST_COLOR, cutStyle, engraveStyle, scoreStyle } from '../../core/svg/laser'
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
 import { errorText, platform } from '../../platform'
@@ -55,6 +56,16 @@ function mm(v: number): string {
 
 const fill = (color: string): PathStyle => ({ ...engraveStyle(), fill: color })
 
+/** The sheets of a stack: what each is called in its file's name and in the list, and its colour in the picture. */
+const SHEETS: Record<MapSheet['id'], { file: string; label: string; color: string; edge: string }> = {
+  base: { file: 'water', label: 'Water, underneath', color: '#5f93c8', edge: '#3f6d9c' },
+  parks: { file: 'parks', label: 'Parks', color: '#86ab6c', edge: '#5d8047' },
+  streets: { file: 'streets', label: 'Streets', color: '#dfc79e', edge: '#9c8257' }
+}
+/** Engraving as it looks on wood, in the picture of a stack. */
+const BURNT_COLOR = '#4b3524'
+const BURNT_LIGHT_COLOR = '#b39a74'
+
 /** The map as a file's drawing: water, parks, the streets, and the outline cut last. */
 function mapGroup(map: StreetMap, cutOut: boolean): FlatGroup {
   const children: FlatNode[] = []
@@ -65,6 +76,35 @@ function mapGroup(map: StreetMap, cutOut: boolean): FlatGroup {
   add('parks', 'Parks', map.parks, fill(PARK_COLOR))
   add('engrave', 'Streets', map.engrave, engraveStyle())
   if (cutOut) add('cut', 'Outline', map.shape, cutStyle())
+  return { type: 'group', children }
+}
+
+/** One sheet of a stack as a file's drawing: what is engraved on it, where the next sheet lies, its holes, and its outlines cut last. */
+function sheetGroup(map: StreetMap, sheet: MapSheet, guides: boolean): FlatGroup {
+  const children: FlatNode[] = []
+  const add = (id: string, label: string, region: Region, style: PathStyle): void => {
+    if (regionArea(region) > 0) children.push({ type: 'group', id, label, children: [{ type: 'path', subpaths: regionToCurves(region), style }] })
+  }
+  if (sheet.id === 'streets') {
+    add('parks', 'Parks', map.parks, fill(PARK_COLOR))
+    add('engrave', 'Streets', map.engrave, engraveStyle())
+  }
+  const lines = guides ? sheet.guide.filter((line: Pt[]) => line.length >= 2) : []
+  if (lines.length) children.push({ type: 'group', id: 'score', label: 'Where the next sheet lies', children: [{ type: 'path', subpaths: lines.map((line) => fitLine(line)), style: scoreStyle() }] })
+  add('cut', 'Cut first: holes', holesOf(sheet.region), cutStyle())
+  add('cut-last', 'Cut last: outlines', withoutHoles(sheet.region), cutStyle(CUT_LAST_COLOR))
+  return { type: 'group', children }
+}
+
+/** A stack from above, each sheet in a colour of its own. */
+function stackGroup(map: StreetMap): FlatGroup {
+  const children: FlatNode[] = map.sheets.map((sheet) => ({
+    type: 'path',
+    subpaths: regionToCurves(sheet.region),
+    style: { fill: SHEETS[sheet.id].color, stroke: SHEETS[sheet.id].edge, strokeWidth: 0.12, fillRule: 'nonzero', opacity: 1, extra: {} }
+  }))
+  if (regionArea(map.parks) > 0) children.push({ type: 'path', subpaths: regionToCurves(map.parks), style: fill(BURNT_LIGHT_COLOR) })
+  children.push({ type: 'path', subpaths: regionToCurves(map.engrave), style: fill(BURNT_COLOR) })
   return { type: 'group', children }
 }
 
@@ -79,6 +119,7 @@ export function StreetMapTool(): ReactNode {
   const centre = place ? { lat: place.lat, lon: place.lon } : { lat: s.lat, lon: s.lon }
   const name = place ? place.name : s.placeName.trim() || describeLatLon(centre.lat, centre.lon)
   const street = held.street
+  const stack = s.make === 'stack'
   const wanted = boxAround(centre, s.radius * (s.shape === 'rectangle' ? Math.max(1, s.height / s.width) : 1))
   const covered = !street?.box || (street.box.south <= wanted.south && street.box.north >= wanted.north && street.box.west <= wanted.west && street.box.east >= wanted.east)
 
@@ -100,15 +141,20 @@ export function StreetMapTool(): ReactNode {
         water: s.water,
         parks: s.parks,
         mode: s.mode,
-        border: s.border
+        border: s.border,
+        make: s.make,
+        parkSheet: stack && s.parkSheet,
+        bridge: stack ? s.bridge : 0,
+        smallest: stack ? s.smallest : 0
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [street, held.outline, centre.lat, centre.lon, s.radius, s.shape, s.width, s.height, s.widths, s.river, s.rail, s.water, s.parks, s.mode, s.border])
+  }, [street, held.outline, centre.lat, centre.lon, s.radius, s.shape, s.width, s.height, s.widths, s.river, s.rail, s.water, s.parks, s.mode, s.border, s.make, s.parkSheet, s.bridge, s.smallest])
   const worked = useBackground('streetMap', job)
   const map = job ? worked.value : null
   const error = job ? worked.error : null
-  const drawing = useMemo(() => (map ? mapGroup(map, s.cutOut) : null), [map, s.cutOut])
+  const stacked = !!map && map.sheets.length > 0
+  const drawing = useMemo(() => (map ? (map.sheets.length ? stackGroup(map) : mapGroup(map, s.cutOut)) : null), [map, s.cutOut])
 
   const fetchStreets = async (): Promise<void> => {
     setMessage(null)
@@ -147,24 +193,49 @@ export function StreetMapTool(): ReactNode {
     }
   }
 
-  const fileText = (): string => {
-    if (!map || !drawing) throw new Error('Nothing to save.')
+  const fileBaseName = `street map ${fileBase(name.replace(/[°,]/g, ''), 'place')}`
+  const fileOfDrawing = (group: FlatGroup, title: string, about: string): string => {
+    if (!map) throw new Error('Nothing to save.')
     const b = map.bounds
-    return serializeSvg(drawing, {
+    return serializeSvg(group, {
       widthMm: b.width + 2 * PAGE,
       heightMm: b.height + 2 * PAGE,
       toCanvas: [1, 0, 0, 1, PAGE - b.x, PAGE - b.y],
       dpi: LASER_DPI,
-      title: `Street map of ${name} ${OSM_CREDIT}`,
-      comment: `Streets of ${name} (${describeLatLon(centre.lat, centre.lon)}), ${Math.round(s.radius * 2)} m across at 1:${Math.round(map.scale * 1000)}. ${OSM_LICENCE}. ${OSM_CREDIT}.`
+      title: `${title} ${OSM_CREDIT}`,
+      comment: `${about}Streets of ${name} (${describeLatLon(centre.lat, centre.lon)}), ${Math.round(s.radius * 2)} m across at 1:${Math.round(map.scale * 1000)}. ${OSM_LICENCE}. ${OSM_CREDIT}.`
     })
+  }
+  const fileText = (): string => {
+    if (!map || stacked) throw new Error('Nothing to save.')
+    return fileOfDrawing(mapGroup(map, s.cutOut), `Street map of ${name}`, '')
   }
   const save = async (): Promise<void> => {
     setMessage(null)
     try {
-      const fileName = `street map ${fileBase(name.replace(/[°,]/g, ''), 'place')}.svg`
-      const saved = await platform.saveFile({ title: 'Save the street map', defaultName: fileName, filters: SVG_FILTER, data: fileText() })
+      const saved = await platform.saveFile({ title: 'Save the street map', defaultName: `${fileBaseName}.svg`, filters: SVG_FILTER, data: fileText() })
       if (saved) setMessage({ tone: 'good', text: `Saved ${saved}` })
+    } catch (e) {
+      setMessage({ tone: 'bad', text: errorText(e) })
+    }
+  }
+  const saveSheets = async (): Promise<void> => {
+    if (!map || !stacked) return
+    setMessage(null)
+    try {
+      const n = map.sheets.length
+      const files = map.sheets.map((sheet, k) => ({
+        name: `${fileBaseName} sheet ${k + 1} of ${n} ${SHEETS[sheet.id].file}.svg`,
+        data: fileOfDrawing(
+          sheetGroup(map, sheet, s.guides),
+          `Street map of ${name}, sheet ${k + 1} of ${n}`,
+          `Sheet ${k + 1} of ${n}, counted from the one underneath: ${SHEETS[sheet.id].file}${sheet.pieces > 1 ? `, in ${sheet.pieces} pieces` : ''}. `
+        )
+      }))
+      const folder = await platform.chooseFolder('Choose a folder for the sheets')
+      if (!folder) return
+      for (const f of files) await platform.writeToFolder(folder.id, f.name, f.data)
+      setMessage({ tone: 'good', text: `Saved ${files.length} files in ${folder.name}` })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })
     }
@@ -263,7 +334,7 @@ export function StreetMapTool(): ReactNode {
           <Field label="Border" hint="A ring engraved round the inside of the edge; 0 for none.">
             <NumberInput ariaLabel="Border" value={s.border} onChange={(border) => s.patch({ border })} min={0} max={20} {...fine} />
           </Field>
-          <Toggle checked={s.cutOut} onChange={(cutOut) => s.patch({ cutOut })} label="Cut the shape out" />
+          {!stack && <Toggle checked={s.cutOut} onChange={(cutOut) => s.patch({ cutOut })} label="Cut the shape out" />}
         </PanelSection>
 
         <PanelSection id="street-map.streets" title="3. Streets">
@@ -281,14 +352,43 @@ export function StreetMapTool(): ReactNode {
               <NumberInput ariaLabel={ROADS[cls]} value={s.widths[cls]} onChange={(w) => s.patch({ widths: { ...s.widths, [cls]: w } })} min={0} max={10} {...fine} />
             </Field>
           ))}
-          <Field label="Rivers">
+          <Field label="Rivers" hint={stack ? 'Cut out with the rest of the water; 0 leaves them out.' : undefined}>
             <NumberInput ariaLabel="Rivers" value={s.river} onChange={(river) => s.patch({ river })} min={0} max={10} {...fine} />
           </Field>
           <Field label="Railways">
             <NumberInput ariaLabel="Railways" value={s.rail} onChange={(rail) => s.patch({ rail })} min={0} max={10} {...fine} />
           </Field>
-          <Toggle checked={s.water} onChange={(water) => s.patch({ water })} label="Lakes and wide rivers filled" />
-          <Toggle checked={s.parks} onChange={(parks) => s.patch({ parks })} label="Parks and woods filled" />
+          {!stack && <Toggle checked={s.water} onChange={(water) => s.patch({ water })} label="The sea, lakes and wide rivers filled" />}
+          {!(stack && s.parkSheet) && <Toggle checked={s.parks} onChange={(parks) => s.patch({ parks })} label="Parks and woods filled" />}
+        </PanelSection>
+
+        <PanelSection id="street-map.sheets" title="4. Sheets">
+          <Segmented
+            ariaLabel="Make"
+            value={s.make}
+            onChange={(make: MapMake) => s.patch({ make })}
+            options={[
+              { value: 'sheet', label: 'One sheet', title: 'Everything is engraved on one sheet' },
+              { value: 'stack', label: 'A stack', title: 'The water is cut out, over a sheet of another colour' }
+            ]}
+          />
+          {stack ? (
+            <>
+              <p className="m-0 text-[12px] leading-snug text-faint">
+                Sheets to glue on one another: a whole one underneath in the colour of the water, and on it the land with the streets, the sea, lakes and rivers cut out of it.
+              </p>
+              <Toggle checked={s.parkSheet} onChange={(parkSheet) => s.patch({ parkSheet })} label="A sheet for the parks between the two" />
+              <Field label="Bridges" hint="How wide the sheet stays under a street that crosses water; 0 cuts the streets away there.">
+                <NumberInput ariaLabel="Bridges" value={s.bridge} onChange={(bridge) => s.patch({ bridge })} min={0} max={10} {...fine} />
+              </Field>
+              <Field label="Smallest piece" hint="Islands, ponds and parks smaller than this are left out.">
+                <NumberInput ariaLabel="Smallest piece" value={s.smallest} onChange={(smallest) => s.patch({ smallest })} min={0} max={500} step={1} decimals={0} unit="mm²" />
+              </Field>
+              <Toggle checked={s.guides} onChange={(guides) => s.patch({ guides })} label="The next sheet's outline scored on each" />
+            </>
+          ) : (
+            <p className="m-0 text-[12px] leading-snug text-faint">A stack cuts the water out of the map and puts a sheet of another colour under it.</p>
+          )}
         </PanelSection>
       </ToolPanel>
 
@@ -309,10 +409,21 @@ export function StreetMapTool(): ReactNode {
               ariaLabel="The street map"
               caption={`${u.num(map.bounds.width, dd)} × ${u.fmt(map.bounds.height, dd)} · ${OSM_CREDIT}`}
               legend={
-                <>
-                  <LegendItem color="#000000">engrave</LegendItem>
-                  {s.cutOut && <LegendItem color={CUT_COLOR}>cut</LegendItem>}
-                </>
+                stacked ? (
+                  <>
+                    {map.sheets.map((sheet) => (
+                      <LegendItem key={sheet.id} color={SHEETS[sheet.id].color}>
+                        {SHEETS[sheet.id].file}
+                      </LegendItem>
+                    ))}
+                    <LegendItem color={BURNT_COLOR}>engraved</LegendItem>
+                  </>
+                ) : (
+                  <>
+                    <LegendItem color="#000000">engrave</LegendItem>
+                    {s.cutOut && <LegendItem color={CUT_COLOR}>cut</LegendItem>}
+                  </>
+                )
               }
             />
           )}
@@ -323,13 +434,16 @@ export function StreetMapTool(): ReactNode {
       </main>
 
       <ToolPanel side="right" label="Check and save">
-        <PanelSection id="street-map.save" title="4. Check and save" problem={!!error}>
+        <PanelSection id="street-map.save" title="5. Check and save" problem={!!error}>
           {error && <Note tone="bad">{error}</Note>}
           {map && (
-            <div data-street-map className="flex flex-col gap-1">
+            <div data-street-map data-sheets={map.sheets.length} className="flex flex-col gap-1">
               <Readout label="Map" value={`${u.num(map.bounds.width, dd)} × ${u.fmt(map.bounds.height, dd)}`} />
               <Readout label="Scale" value={`1:${Math.round(map.scale * 1000).toLocaleString('en')}`} title={`${mm(map.scale)} m on the ground to 1 mm`} />
               <Readout label="Streets" value={`${street ? street.data.roads.length : 0}`} />
+              {map.sheets.map((sheet, k) => (
+                <Readout key={sheet.id} label={`Sheet ${k + 1}`} value={`${SHEETS[sheet.id].label}${sheet.pieces > 1 ? `, ${sheet.pieces} pieces` : ''}`} />
+              ))}
             </div>
           )}
           {map?.warnings.map((w) => (
@@ -337,15 +451,29 @@ export function StreetMapTool(): ReactNode {
               {w}
             </Note>
           ))}
-          <Button full variant="primary" disabled={!map} onClick={() => void save()}>
-            <Download size={14} /> Save the map
-          </Button>
-          <Button full disabled={!map || busy !== null} onClick={() => void use()}>
-            <ArrowRight size={14} /> {busy === 'use' ? 'Handing over…' : 'Use on the tumbler'}
-          </Button>
+          {stacked ? (
+            <Button full variant="primary" onClick={() => void saveSheets()}>
+              <Download size={14} /> Save {map.sheets.length} files…
+            </Button>
+          ) : (
+            <>
+              <Button full variant="primary" disabled={!map} onClick={() => void save()}>
+                <Download size={14} /> Save the map
+              </Button>
+              <Button full disabled={!map || busy !== null} onClick={() => void use()}>
+                <ArrowRight size={14} /> {busy === 'use' ? 'Handing over…' : 'Use on the tumbler'}
+              </Button>
+            </>
+          )}
+          {stacked && (
+            <p className="m-0 text-[12px] leading-snug text-faint">
+              One file a sheet, numbered from the one underneath up. In each the holes are red, to cut first, and the outlines purple, to cut last, so that nothing moves before it is cut. Glue every
+              piece on its place scored on the sheet below.
+            </p>
+          )}
           <p className="m-0 text-[12px] leading-snug text-faint">
-            Map data {OSM_CREDIT}, under the Open Database Licence. Every file says so; if you sell maps, say it where you show them too. Water and parks are fills of their own greys, so they can be
-            engraved lighter.
+            Map data {OSM_CREDIT}, under the Open Database Licence. Every file says so; if you sell maps, say it where you show them too.
+            {stacked ? '' : ' Water and parks are fills of their own greys, so they can be engraved lighter.'}
           </p>
           {message && (
             <p role="status" className={`m-0 text-[12px] ${message.tone === 'good' ? 'text-good' : 'text-bad'}`}>
