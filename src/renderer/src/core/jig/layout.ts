@@ -31,6 +31,8 @@ export const BED_PRESETS = {
   's1-20w': { label: 'xTool S1, 20 W', bed: { width: 498, height: 330 } }
 } as const
 export type BedPreset = keyof typeof BED_PRESETS | 'custom'
+/** Every bed there is to choose, for checking one read from a file. */
+export const BED_CHOICES = { ...(Object.fromEntries(Object.keys(BED_PRESETS).map((k) => [k, true])) as Record<keyof typeof BED_PRESETS, true>), custom: true as const }
 
 export type ItemShape =
   | { kind: 'rect'; width: number; height: number; radius: number }

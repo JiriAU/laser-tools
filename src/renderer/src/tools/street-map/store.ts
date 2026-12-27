@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import type { Box, MapData, RoadClass } from '../../core/streetmap/osm'
 import { type MapMode, type MapShape, STREET_WIDTHS } from '../../core/streetmap/streetmap'
 import type { Region } from '../../core/shape/region'
+import type { SourceFile } from '../../app/toolProject'
 
 export interface StreetMapSettings {
   /** a place from the list, or 'typed' */
@@ -53,15 +54,27 @@ export const useStreetMap = create<StreetMapSettings & { patch(p: Partial<Street
   )
 )
 
-/** The map data in hand, kept while the app is open: what it covers and where it came from. */
+/** The map data in hand: what it covers and where it came from. */
 export interface StreetData {
   data: MapData
   /** the box it was fetched for; null for data opened from a file, which covers what it covers */
   box: Box | null
   from: string
+  /** the data as it was fetched or opened, which a project carries */
+  source: SourceFile
 }
+
+/** An outline of the user's own that the map fills. */
+export interface MapOutline {
+  name: string
+  region: Region
+  /** the file as it was opened, which a project carries */
+  source: SourceFile
+}
+
+/** The map data and the outline. The app does not keep them from one run to the next; a project does. */
 export const useStreetData = create<{
   street: StreetData | null
-  outline: { name: string; region: Region } | null
-  set(p: Partial<{ street: StreetData | null; outline: { name: string; region: Region } | null }>): void
+  outline: MapOutline | null
+  set(p: Partial<{ street: StreetData | null; outline: MapOutline | null }>): void
 }>((set) => ({ street: null, outline: null, set: (p) => set(p) }))

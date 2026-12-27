@@ -1,6 +1,7 @@
 import { Download, FolderOpen, X } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { type Pt, type Subpath, lineSeg } from '../../core/bezier/cubic'
+import { openDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { useAppUnits } from '../../app/units'
 import { type BoxKind, type Dieline, type DielineOptions, type DielinePiece, type TuckEnds, fitsSheet, makeDieline } from '../../core/dieline/dieline'
@@ -8,9 +9,7 @@ import { BED_PRESETS, type BedPreset } from '../../core/jig/layout'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { fitLine, regionToCurves } from '../../core/shape/fitCurves'
 import { transformGroup } from '../../core/svg/document'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, GUIDE_COLOR, SCORE_COLOR, cutStyle, guideStyle, scoreStyle } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { IDENTITY } from '../../core/svg/transform'
 import type { FlatDoc, FlatGroup, FlatNode, Rect } from '../../core/svg/types'
@@ -136,9 +135,7 @@ export function DielineMakerTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open the logo', filters: SVG_FILTER })
       if (!file) return
-      const doc = flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, '')))
-      if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-      logo.set({ name: file.name, doc })
+      logo.set(openDrawing(file))
       if (!s.logo) s.patch({ logo: true })
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })

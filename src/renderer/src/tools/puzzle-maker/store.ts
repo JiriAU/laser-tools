@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { Source } from '../../app/toolProject'
 import type { PuzzleStyle } from '../../core/puzzle/jigsaw'
 import type { FlatDoc } from '../../core/svg/types'
 
@@ -61,7 +62,10 @@ export const usePuzzle = create<PuzzleSettings & { patch(p: Partial<PuzzleSettin
 )
 
 /** The picture that is engraved under the cut lines: a photo, or a drawing from an SVG file. */
-export type PuzzlePicture = { kind: 'photo'; name: string; bitmap: ImageBitmap } | { kind: 'drawing'; name: string; doc: FlatDoc }
+export type PuzzlePicture = ({ kind: 'photo'; name: string; bitmap: ImageBitmap } | { kind: 'drawing'; name: string; doc: FlatDoc }) & {
+  /** the file it was read from, or the sample */
+  source: Source
+}
 
 /** Kept while the app runs, and not from one run to the next. */
 export const usePuzzlePicture = create<{ picture: PuzzlePicture | null; set(picture: PuzzlePicture | null): void }>()((set) => ({

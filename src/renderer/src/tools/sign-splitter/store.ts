@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { BedPreset } from '../../core/jig/layout'
 import type { BoardShape, JoinShape } from '../../core/split/split'
-import type { FlatDoc } from '../../core/svg/types'
+import type { OpenedDrawing } from '../../app/drawing'
 
 export interface SplitterSettings {
   /** the design's width on the sign; 0 keeps the file's own size */
@@ -53,8 +53,8 @@ export const useSplitter = create<SplitterSettings & { patch(p: Partial<Splitter
   )
 )
 
-/** The design opened, kept while the app is open. */
-export const useSplitDesign = create<{ design: { name: string; doc: FlatDoc } | null; set(design: { name: string; doc: FlatDoc } | null): void }>((set) => ({
+/** The design opened. The app does not keep it from one run to the next; a project does. */
+export const useSplitDesign = create<{ design: OpenedDrawing | null; set(design: OpenedDrawing | null): void }>((set) => ({
   design: null,
   set: (design) => set({ design })
 }))

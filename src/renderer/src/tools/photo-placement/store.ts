@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { Source, SourceFile } from '../../app/toolProject'
 import type { Box, Pt } from '../../core/bezier/cubic'
 import { type Marker, type Picture, type Placement, SHEETS, type SheetSize } from '../../core/placement'
 import type { FlatDoc } from '../../core/svg/types'
@@ -64,6 +65,8 @@ export interface PlacedPhoto {
   picture: Picture
   /** the same photo for showing on the screen */
   href: string
+  /** the file it was read from, or the sample */
+  source: Source
 }
 
 export interface PlacedArtwork {
@@ -71,6 +74,8 @@ export interface PlacedArtwork {
   doc: FlatDoc
   /** what is drawn in it, in the file's own coordinates */
   box: Box
+  /** the file it was read from */
+  source: SourceFile
 }
 
 interface PlacementSession {
@@ -95,7 +100,7 @@ export function startingPoints(width: number, height: number): Pt[] {
   ]
 }
 
-/** The photo, the marks on it and the artwork: not saved, they are opened again from their files. */
+/** The photo, the marks on it and the artwork: kept while the app runs, and in a project when one is saved. */
 export const usePlacement = create<PlacementSession>((set, get) => ({
   photo: null,
   points: [],

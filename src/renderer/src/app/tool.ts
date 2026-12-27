@@ -17,6 +17,12 @@ export interface ToolProject {
   key(): string
   /** The key of a project nobody has touched. */
   blankKey(): string
+  /**
+   * Whether two keys (see `key`) stand for the same project, for a tool whose settings may
+   * change by themselves in a way that is no change to the project. Without it, keys are the
+   * same when they are equal.
+   */
+  same?(a: string, b: string): boolean
   /** Call `onChange` whenever the key may have changed. Returns the function that stops it. */
   watch(onChange: () => void): () => void
   /** A file name to offer for a project that has none yet, without the ending. */
@@ -41,12 +47,43 @@ export interface ToolDefinition {
   /** The tool itself, loaded the first time it is shown (see toolPart). */
   component: ToolPart
   /**
-   * Present when the tool's work can be saved as a project. This one is loaded with the app,
-   * because opening and saving a project must not wait for the tool's code.
+   * How the tool's work is saved as a project and opened again. Its code is read with the tool,
+   * or when one of its projects is opened (see lazyProject).
    */
-  project?: ToolProject
+  project: LazyProject
   /** The tool's part of the Settings window: what stays the same for every project. */
   settings?: ToolPart
+}
+
+/** A tool's ToolProject, read from its own file the first time it is needed. */
+export interface LazyProject {
+  /** Read the code, if that has not been done, and give the project. */
+  load(): Promise<ToolProject>
+  /** The project once its code has been read; null before. */
+  ready(): ToolProject | null
+}
+
+/**
+ * A tool's project code, read only when the tool is opened or one of its projects is: saving and
+ * opening projects is then no reason to read the code of every tool when the app starts.
+ */
+export function lazyProject<K extends string>(load: () => Promise<Record<K, ToolProject>>, name: K): LazyProject {
+  let ready: ToolProject | null = null
+  let loading: Promise<ToolProject> | null = null
+  return {
+    load() {
+      // a load that failed (a file missing from a broken install) may be tried again
+      loading ??= load().then(
+        (m) => (ready = m[name]),
+        (e: unknown) => {
+          loading = null
+          throw e
+        }
+      )
+      return loading
+    },
+    ready: () => ready
+  }
 }
 
 /** A part of a tool whose code is read only when it is first needed. Show it inside a Suspense. */

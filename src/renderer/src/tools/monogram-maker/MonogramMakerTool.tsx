@@ -1,14 +1,13 @@
 import { Download, FolderOpen } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { useChosenFont } from '../../app/fonts'
+import { readDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { useAppUnits } from '../../app/units'
 import { type Frame, type FrameKind, MOST_CIRCLE_LETTERS, MOST_INTERLOCK_LETTERS, type Monogram, type MonogramStyle, PAGE_MARGIN, circleMonogram, interlockMonogram, lettersOf, monogramFile, monogramFrame, splitMonogram } from '../../core/monogram/monogram'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { transformGroup } from '../../core/svg/document'
-import { flattenSvg } from '../../core/svg/flatten'
 import { ENGRAVE_COLOR } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
 import type { FlatGroup, Rect } from '../../core/svg/types'
@@ -107,9 +106,7 @@ export function MonogramMakerTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open a frame', filters: SVG_FILTER })
       if (!file) return
-      const doc = flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, '')))
-      if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-      ownFrame.set(file.name.replace(/\.[^.]+$/, ''), doc)
+      ownFrame.open(file, readDrawing(file))
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }

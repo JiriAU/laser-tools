@@ -11,7 +11,7 @@ const root = document.getElementById('root')
 const first = TOOLS.find((t) => t.id === useApp.getState().toolId) ?? TOOLS[0]
 if (root) {
   // a tool that cannot be read is drawn anyway, and says so itself
-  await first.component.preload().catch(() => undefined)
+  await Promise.all([first.component.preload().catch(() => undefined), first.project.load().catch(() => undefined)])
   createRoot(root).render(
     <StrictMode>
       <Shell />

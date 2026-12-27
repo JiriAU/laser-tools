@@ -2,14 +2,15 @@ import { Download, RotateCcw } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useChosenFont } from '../../app/fonts'
 import { useMaterials } from '../../app/materials'
+import { readDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { type SourceFile, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import type { Pt } from '../../core/bezier/cubic'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { type Region, regionOf, regionOfArtwork } from '../../core/shape/region'
 import { type Bridge, STENCIL_COLORS, type Stencil, bridgeAt, onBridge, placeBridges, stencil, stencilFile, stencilPreview } from '../../core/shape/stencil'
-import { countPaths, flattenSvg } from '../../core/svg/flatten'
-import { parseSvg } from '../../core/svg/parse'
+import { countPaths } from '../../core/svg/flatten'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
 import type { FlatGroup, Rect } from '../../core/svg/types'
@@ -18,7 +19,7 @@ import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Segmented, Select, Stat, TextArea, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { FontPicker } from '../../ui/FontPicker'
-import { useStencil, useStencilWork } from './store'
+import { artworkKey, useStencil, useStencilWork } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
 const LASER_DPI = 96
@@ -71,7 +72,7 @@ export function StencilMakerTool(): ReactNode {
   }, [s.source, placed, font, s.text, s.capHeight, s.lineGap, s.align])
 
   // Bridges changed by hand belong to one design. They follow it when only its size changes.
-  const key = s.source === 'artwork' ? `artwork ${work.opened}` : `text ${s.fontId} ${s.lineGap} ${s.align} ${s.text}`
+  const key = s.source === 'artwork' ? artworkKey(work.opened) : `text ${s.fontId} ${s.lineGap} ${s.align} ${s.text}`
   const scale = s.source === 'artwork' ? (placed?.width ?? 1) : s.capHeight
   const material = materials.find((m) => m.id === s.materialId) ?? null
   const kerf = material ? (material.kerfX + material.kerfY) / 2 : 0
@@ -97,17 +98,15 @@ export function StencilMakerTool(): ReactNode {
   }, [design, bridges, s.width, kerf, s.minWidth, s.edge, s.margin, s.radius])
   const ok = built && !('error' in built) ? built : null
 
-  const load = (name: string, text: string): void => {
-    const doc = flattenSvg(parseSvg(text.replace(/^\uFEFF/, '')))
-    if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-    work.open(name, doc)
+  const load = (file: SourceFile): void => {
+    work.open(file, readDrawing(file))
   }
 
   const openArtwork = async (): Promise<void> => {
     setMessage(null)
     try {
       const file = await platform.openFile({ title: 'Open artwork', filters: SVG_FILTER })
-      if (file) load(file.name, new TextDecoder().decode(file.bytes))
+      if (file) load(file)
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -217,7 +216,7 @@ export function StencilMakerTool(): ReactNode {
                 <button
                   type="button"
                   data-sample
-                  onClick={() => load('sample-shapes.svg', SAMPLE)}
+                  onClick={() => load(fileOf('sample-shapes.svg', SAMPLE))}
                   className="self-start text-[12px] text-accent underline-offset-2 hover:underline"
                 >
                   or try it with sample shapes

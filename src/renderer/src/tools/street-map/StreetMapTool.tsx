@@ -2,19 +2,17 @@ import { ArrowRight, CloudDownload, Download, FolderOpen } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 import { useApp } from '../../app/appStore'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { StreetMapJob } from '../../background/jobs'
-import { placeArtwork } from '../../core/shape/cutOutline'
 import { regionToCurves } from '../../core/shape/fitCurves'
-import { type Region, regionArea, regionOfArtwork } from '../../core/shape/region'
+import { type Region, regionArea } from '../../core/shape/region'
 import { PLACES, describeLatLon } from '../../core/starmap/places'
-import { OSM_CREDIT, OSM_LICENCE, ROAD_CLASSES, type RoadClass, boxAround, countOf, parseOverpass } from '../../core/streetmap/osm'
+import { OSM_CREDIT, OSM_LICENCE, ROAD_CLASSES, type RoadClass, boxAround, countOf } from '../../core/streetmap/osm'
 import { sampleTown } from '../../core/streetmap/sample'
 import type { MapMode, MapShape, StreetMap } from '../../core/streetmap/streetmap'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, cutStyle, engraveStyle } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
 import { errorText, platform } from '../../platform'
@@ -22,6 +20,7 @@ import { Button, Field, Note, NumberInput, Readout, Segmented, Select, TextInput
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { useArtwork } from '../tapered-tumbler/artwork'
 import { useSettings as useTumbler } from '../tapered-tumbler/store'
+import { readMapOutline, readStreets } from './data'
 import { useStreetData, useStreetMap } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
@@ -127,9 +126,9 @@ export function StreetMapTool(): ReactNode {
       // a little beyond the map, so streets run to its edge
       const box = boxAround(centre, s.radius * 1.15 * (s.shape === 'rectangle' ? Math.max(1, s.height / s.width) : 1))
       const bytes = await platform.fetchMap({ kind: 'streets', ...box })
-      const data = parseOverpass(new TextDecoder().decode(bytes))
-      held.set({ street: { data, box, from: `OpenStreetMap round ${name}` } })
-      setMessage({ tone: 'good', text: `${countOf(data)} streets and areas from OpenStreetMap.` })
+      const fetched = readStreets({ name: 'streets.json', bytes }, box, `OpenStreetMap round ${name}`)
+      held.set({ street: fetched })
+      setMessage({ tone: 'good', text: `${countOf(fetched.data)} streets and areas from OpenStreetMap.` })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })
     } finally {
@@ -141,8 +140,7 @@ export function StreetMapTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open map data', filters: MAP_FILTER })
       if (!file) return
-      const data = parseOverpass(new TextDecoder().decode(file.bytes))
-      held.set({ street: { data, box: null, from: file.name } })
+      held.set({ street: readStreets(file, null, file.name) })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })
     }
@@ -152,10 +150,7 @@ export function StreetMapTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open the outline', filters: SVG_FILTER })
       if (!file) return
-      const placed = placeArtwork(flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, ''))), null)
-      const region = placed ? regionOfArtwork(placed.group) : []
-      if (regionArea(region) <= 0) throw new Error('That file has no closed shape to fill with the map.')
-      held.set({ outline: { name: file.name, region } })
+      held.set({ outline: readMapOutline(file) })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })
     }
@@ -251,7 +246,7 @@ export function StreetMapTool(): ReactNode {
           </Button>
           <p className="m-0 text-[12px] leading-snug text-faint">
             This asks OpenStreetMap's Overpass server over the internet, once a place: the answer is kept on this computer.{' '}
-            <button type="button" data-sample className="text-accent underline" onClick={() => held.set({ street: { data: parseOverpass(sampleTown(centre)), box: null, from: 'a made-up sample town' } })}>
+            <button type="button" data-sample className="text-accent underline" onClick={() => held.set({ street: readStreets(fileOf('sample town.json', sampleTown(centre)), null, 'a made-up sample town') })}>
               Try a sample town
             </button>{' '}
             or{' '}

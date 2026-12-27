@@ -12,7 +12,7 @@
 //       or: node scripts/smoke-check.mjs "dist/win-unpacked/Laser Tools.exe"
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { inflateSync } from 'node:zlib'
+import { deflateSync, inflateSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,6 +60,148 @@ writeFileSync(
     }
   })
 )
+// A project of another tool, with the artwork that was opened in it, and one of a tool that is no longer there.
+const outlineFile = join(work, 'Smoke outline.etproj')
+writeFileSync(
+  outlineFile,
+  JSON.stringify({
+    format: 'engraving-tools-project',
+    version: 1,
+    tool: 'cut-outline',
+    data: { settings: { distance: 5, hanger: 'hole' }, artwork: { name: 'badge.svg', data: Buffer.from(badge).toString('base64'), with: { width: 60 } } }
+  })
+)
+const goneFile = join(work, 'Smoke trace.etproj')
+writeFileSync(goneFile, JSON.stringify({ format: 'engraving-tools-project', version: 1, tool: 'image-trace', data: { settings: {} } }))
+
+// A project for every other tool, to open and save again: one setting that is not as the tool
+// starts, and a file in every place a tool takes one. `pieces` is what the project holds besides
+// its settings; after saving, the file has to hold the same again.
+const b64 = (data) => Buffer.from(data).toString('base64')
+const drawing = (name) => ({ name, data: b64(badge) })
+/** The check sum the parts of a PNG file end with. */
+function crc32(bytes) {
+  let crc = 0xffffffff
+  for (const byte of bytes) {
+    crc ^= byte
+    for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+/** A grey picture that goes from dark to light, as a PNG file. */
+function greyPng(width, height) {
+  const rows = Buffer.alloc((width + 1) * height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) rows[y * (width + 1) + 1 + x] = Math.round((255 * (x + y)) / (width + height - 2))
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length, 0)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  head[8] = 8 // bits a sample; the rest stays 0: grey, no interlace
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+}
+/** A tone that swells and fades, as a WAV file. */
+function toneWav(seconds, rate = 22050) {
+  const n = Math.round(seconds * rate)
+  const out = Buffer.alloc(44 + n * 2)
+  out.write('RIFF', 0)
+  out.writeUInt32LE(36 + n * 2, 4)
+  out.write('WAVEfmt ', 8)
+  out.writeUInt32LE(16, 16)
+  out.writeUInt16LE(1, 20)
+  out.writeUInt16LE(1, 22)
+  out.writeUInt32LE(rate, 24)
+  out.writeUInt32LE(rate * 2, 28)
+  out.writeUInt16LE(2, 32)
+  out.writeUInt16LE(16, 34)
+  out.write('data', 36)
+  out.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) out.writeInt16LE(Math.round(20000 * Math.sin((Math.PI * i) / n) * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + i * 2)
+  return out
+}
+/** A pyramid, as an STL file in text. */
+const pyramid = (() => {
+  const corners = [[0, 0, 0], [40, 0, 0], [20, 35, 0], [20, 12, 30]]
+  const facet = (a, b, c) => `facet normal 0 0 0\n outer loop\n${[a, b, c].map((i) => `  vertex ${corners[i].join(' ')}`).join('\n')}\n endloop\nendfacet`
+  return `solid pyramid\n${[facet(0, 2, 1), facet(0, 1, 3), facet(1, 2, 3), facet(2, 0, 3)].join('\n')}\nendsolid pyramid\n`
+})()
+/** Heights of a slope with a hill on it, as a project keeps them. */
+const hill = (() => {
+  const nx = 24
+  const ny = 18
+  const values = Buffer.alloc(nx * ny * 4)
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) values.writeFloatLE(200 + 10 * i + 300 * Math.exp(-((i - 12) ** 2 + (j - 9) ** 2) / 30), (j * nx + i) * 4)
+  return { nx, ny, across: 8000, down: 6000, values: values.toString('base64'), key: '-33.73000 150.31000 8000 6000', from: 'round the smoke check' }
+})()
+const streets = JSON.stringify({
+  elements: [
+    { type: 'way', id: 1, tags: { highway: 'primary' }, geometry: [{ lat: -33.875, lon: 151.2 }, { lat: -33.865, lon: 151.22 }] },
+    { type: 'way', id: 2, tags: { highway: 'residential' }, geometry: [{ lat: -33.868, lon: 151.205 }, { lat: -33.872, lon: 151.215 }] }
+  ]
+})
+const EVERY_TOOL = [
+  { tool: 'pattern-maker', short: 'Pattern', settings: { width: 251 } },
+  { tool: 'photo-prep', short: 'Photo', settings: { width: 81 }, pieces: { photo: { name: 'grey.png', data: b64(greyPng(64, 48)), with: { crop: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 } } } } },
+  { tool: 'generated-art', short: 'Art', settings: { mandalaDiameter: 101 }, pieces: { motif: drawing('motif.svg') } },
+  { tool: 'monogram-maker', short: 'Monogram', settings: { diameter: 61, frame: 'own' }, pieces: { frame: drawing('frame.svg') } },
+  { tool: 'sound-wave', short: 'Wave', settings: { bars: 65 }, pieces: { recording: { name: 'tone.wav', data: b64(toneWav(1)), with: { from: 0.25, to: 0.75 } } } },
+  { tool: 'star-map', short: 'Stars', settings: { diameter: 201 } },
+  {
+    tool: 'street-map',
+    short: 'Streets',
+    settings: { radius: 1001, shape: 'outline' },
+    pieces: {
+      streets: { name: 'streets.json', data: b64(streets), with: { box: { south: -33.88, west: 151.2, north: -33.86, east: 151.22 }, from: 'the smoke check' } },
+      outline: drawing('outline.svg')
+    }
+  },
+  { tool: 'sheet-nesting', short: 'Nesting', settings: { margin: 6 }, pieces: { parts: { files: [{ ...drawing('part.svg'), separate: false }], parts: [{ file: 0, index: 0, count: 3 }] } } },
+  { tool: 'inlay-maker', short: 'Inlay', settings: { fit: 0.01 }, pieces: { design: { ...drawing('design.svg'), with: { width: 70 } } } },
+  { tool: 'layered-art', short: 'Layers', settings: { frameWidth: 9 }, pieces: { design: { ...drawing('design.svg'), with: { width: 90 } } } },
+  { tool: 'stencil-maker', short: 'Stencil', settings: { capHeight: 41, source: 'artwork' }, pieces: { artwork: { ...drawing('letters.svg'), with: { width: 70 } } } },
+  { tool: 'tag-maker', short: 'Tags', settings: { count: 11 } },
+  { tool: 'stand-maker', short: 'Stand', settings: { signWidth: 201 } },
+  { tool: 'crate-maker', short: 'Crate', settings: { length: 281 } },
+  { tool: 'box-maker', short: 'Box', settings: { length: 151 } },
+  { tool: 'divider-maker', short: 'Dividers', settings: { length: 201 } },
+  { tool: 'hinge-maker', short: 'Hinge', settings: { radius: 16 } },
+  { tool: 'frame-maker', short: 'Frame', settings: { photoWidth: 103 } },
+  { tool: 'gear-maker', short: 'Gears', settings: { module: 4 } },
+  { tool: 'slice-form', short: 'Slices', settings: { size: 151, shape: 'file' }, pieces: { model: { name: 'pyramid.stl', data: b64(pyramid) } } },
+  { tool: 'sign-splitter', short: 'Big sign', settings: { margin: 11 }, pieces: { design: drawing('sign.svg') } },
+  { tool: 'dieline-maker', short: 'Dielines', settings: { length: 61 }, pieces: { logo: drawing('logo.svg') } },
+  { tool: 'name-puzzle', short: 'Name puzzle', settings: { height: 61 } },
+  { tool: 'topo-map', short: 'Topo map', settings: { width: 201 }, pieces: { heights: hill } },
+  { tool: 'ornament-maker', short: 'Ornament', settings: { height: 81, shape: 'artwork' }, pieces: { artwork: drawing('ornament.svg') } },
+  { tool: 'puzzle-maker', short: 'Puzzle', settings: { width: 201 }, pieces: { picture: { name: 'grey.png', data: b64(greyPng(64, 48)) } } },
+  {
+    tool: 'photo-placement',
+    short: 'Place',
+    settings: { marksW: 241 },
+    pieces: {
+      photo: { sample: true, with: { points: [{ x: 300, y: 250 }, { x: 1300, y: 260 }, { x: 1290, y: 950 }, { x: 310, y: 940 }] } },
+      artwork: { ...drawing('wreath.svg'), with: { placement: { x: 100, y: 70, width: 40, turn: 5 } } }
+    }
+  },
+  { tool: 'jig-layout', short: 'Jig', settings: { bedW: 401, shape: 'outline' }, pieces: { outline: { ...drawing('item.svg'), with: { width: 55 } } } },
+  { tool: 'kerf-gauge', short: 'Kerf', settings: { thickness: 4 } }
+].map((entry) => ({ ...entry, name: `Smoke all ${entry.tool}.etproj`, file: join(work, `Smoke all ${entry.tool}.etproj`) }))
+for (const entry of EVERY_TOOL) {
+  writeFileSync(entry.file, JSON.stringify({ format: 'engraving-tools-project', version: 1, tool: entry.tool, data: { settings: entry.settings, ...entry.pieces } }))
+}
+/** True when `actual` holds everything `expected` does: a file written by the app may say more, never less or other. */
+function covers(actual, expected) {
+  if (expected === null || typeof expected !== 'object') return actual === expected
+  if (actual === null || typeof actual !== 'object') return false
+  if (Array.isArray(expected)) return Array.isArray(actual) && actual.length === expected.length && expected.every((e, i) => covers(actual[i], e))
+  return Object.keys(expected).every((key) => covers(actual[key], expected[key]))
+}
 const failures = []
 const check = (label, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}${detail ? `  (${detail})` : ''}`)
@@ -200,6 +342,7 @@ const ENTER = (label, value) => `;(() => {
     input.blur()
   })()`
 const PANELS = `[...document.querySelectorAll('aside[data-panel]')].map((p) => p.dataset.panel + ':' + p.dataset.open).join(' ')`
+const TOOL_NOW = `document.querySelector('nav[aria-label="Tools"] [aria-current="page"]')?.textContent.trim()`
 const PROJECT = `({
     name: document.querySelector('[data-project-name]')?.textContent,
     changed: !!document.querySelector('[data-project-name] [aria-label="Changes not saved"]'),
@@ -2259,37 +2402,36 @@ try {
   check('New project asks, then starts a blank one', fresh === 'Save this project first?,Logo' && !state.changed, `${fresh} ${JSON.stringify(state)}`)
   check('no errors in the console', problems.length === 0, problems.slice(0, 3).join(' | '))
 
-  // The app is closed with a tool on screen that keeps no projects, and opens there the next time:
-  // the project of the tumbler tool has to be followed all the same.
+  // The app is closed with another tool on screen, and opens there the next time. Every tool has
+  // a project of its own, and New project in one leaves the others as they are.
   await evaluate(`(async () => {
     ${TOOL('Kerf')}
     ${WAIT(400)}
   })()`)
+  state = await evaluate(PROJECT)
+  check('another tool has a project of its own', state.name === 'Untitled project' && state.dialog === '', JSON.stringify(state))
   await pressClose()
   check('a project without a file closes without asking', await closedWithin(15000))
 
   // ---------------------------------------------------------------- second run: a project file
   // The recent list is the app's own file; writing it between two runs stands in for the Open dialog.
   check('the app kept its files in the profile made for this run', existsSync(join(profile, 'tumbler-presets.json')))
-  writeFileSync(join(profile, 'recent-projects.json'), JSON.stringify({ version: 1, projects: [projectFile] }))
+  writeFileSync(join(profile, 'recent-projects.json'), JSON.stringify({ version: 1, projects: [projectFile, outlineFile, goneFile] }))
   start()
   ;({ evaluate, shot, click, drag, problems } = await connect())
 
-  const reopened = await evaluate(`(async () => {
-    const tool = document.querySelector('nav[aria-label="Tools"] [aria-current="page"]')?.textContent.trim()
-    ${TOOL('Tumbler')}
-    ${WAIT(600)}
-    return tool
-  })()`)
+  const reopened = await evaluate(TOOL_NOW)
   check('the app opens in the tool it was closed in', reopened === 'Kerf', reopened)
+  // opened from another tool: the project says which tool it belongs to, and that tool comes up
   const opened = await evaluate(`(async () => {
     const found = await ${MENU_ITEM('file', 'Smoke badge.etproj')}
+    ${UNTIL(`${TOOL_NOW} === 'Tumbler'`)}
     ${WAIT(1200)}
-    return [found, ${FIELD('Rim diameter')}, ${FIELD('Width on tumbler')}, !!document.querySelector('[title="badge.svg"]'),
+    return [found, ${TOOL_NOW}, ${FIELD('Rim diameter')}, ${FIELD('Width on tumbler')}, !!document.querySelector('[title="badge.svg"]'),
       document.querySelector('[role="radiogroup"][aria-label="Rotary type"] [aria-checked="true"]')?.textContent].join(',')
   })()`)
   state = await evaluate(PROJECT)
-  check('a recent project opens with its settings and artwork', opened === 'true,95,80,true,Roller', opened)
+  check('a recent project opens in its own tool, with its settings and artwork', opened === 'true,Tumbler,95,80,true,Roller', opened)
   check('it is named and unchanged', state.name === 'Smoke badge.etproj' && !state.changed && state.notice === 'Opened Smoke badge.etproj', JSON.stringify(state))
   check('the window title names it', (await evaluate('document.title')) === 'Smoke badge.etproj – Laser Tools')
   await shot('7-project')
@@ -2313,7 +2455,169 @@ try {
   )
   check('the file holds the project, not the app settings', !/pngDpi|units|mirror/.test(JSON.stringify(onDisk)))
 
+  // ---------------------------------------------------------------- a project in every tool
+  // Every other tool opens a project of its own, with a file in every place it takes one, and
+  // saves it again. The recent list holds eight, so the files are listed a few at a time; the
+  // app reads the list again after every project command, also one that is refused.
+  const listRecent = async (files) => {
+    writeFileSync(join(profile, 'recent-projects.json'), JSON.stringify({ version: 1, projects: [...files, goneFile] }))
+    await evaluate(`(async () => {
+      await ${MENU_ITEM('file', 'Smoke trace.etproj')}
+      ${WAIT(700)}
+    })()`)
+  }
+  const wrong = []
+  for (let at = 0; at < EVERY_TOOL.length; at += 6) {
+    const batch = EVERY_TOOL.slice(at, at + 6)
+    await listRecent(batch.map((entry) => entry.file))
+    for (const entry of batch) {
+      const seen = await evaluate(`(async () => {
+        const notice = () => document.querySelector('[data-notice]')?.textContent ?? ''
+        const found = await ${MENU_ITEM('file', entry.name)}
+        ${UNTIL(`document.querySelector('dialog[open] h2') || /^(Opened|The project)/.test(notice())`)}
+        // what the tool was last set to has no file: given up here
+        const asked = document.querySelector('dialog[open] h2')?.textContent ?? ''
+        Array.from(document.querySelectorAll('dialog button')).find((b) => b.textContent === "Don't save")?.click()
+        ${UNTIL(`/^(Opened|The project)/.test(notice())`)}
+        ${UNTIL(`${TOOL_NOW} === ${JSON.stringify(entry.short)}`)}
+        // long enough for the tool to draw, and for a setting it would change by itself to show as a change
+        ${WAIT(900)}
+        const opened = { found, asked, tool: ${TOOL_NOW}, ...${PROJECT} }
+        ${KEY({ key: 's', code: 'KeyS', ctrlKey: true })}
+        ${UNTIL(`/^(Saved|The project)/.test(notice())`)}
+        return { opened, saved: ${PROJECT} }
+      })()`)
+      const { opened, saved } = seen
+      let onDisk = null
+      try {
+        onDisk = JSON.parse(readFileSync(entry.file, 'utf8'))
+      } catch {
+        // said below
+      }
+      const faults = []
+      if (!opened.found) faults.push('not in the recent list')
+      if (opened.asked !== '' && opened.asked !== 'Save this project first?') faults.push(`asked "${opened.asked}"`)
+      if (opened.tool !== entry.short) faults.push(`the tool on screen is ${opened.tool}`)
+      if (opened.notice !== `Opened ${entry.name}`) faults.push(`on opening: ${opened.notice}`)
+      if (opened.name !== entry.name || opened.changed) faults.push(`after opening: ${opened.name}${opened.changed ? ', changed' : ''}`)
+      if (opened.dialog !== '') faults.push(`a dialog stayed open: ${opened.dialog}`)
+      if (saved.notice !== `Saved ${entry.name}` || saved.changed) faults.push(`on saving: ${saved.notice}${saved.changed ? ', changed' : ''}`)
+      if (!onDisk || onDisk.tool !== entry.tool || typeof onDisk.app !== 'string') faults.push('the file is not a project of this tool')
+      else {
+        if (!covers(onDisk.data.settings, entry.settings)) faults.push(`settings saved as ${JSON.stringify(onDisk.data.settings).slice(0, 200)}`)
+        if (Object.keys(onDisk.data.settings).length <= Object.keys(entry.settings).length) faults.push('the settings that were not in the file were not written')
+        for (const [id, piece] of Object.entries(entry.pieces ?? {})) {
+          if (!covers(onDisk.data[id], piece)) faults.push(`${id} saved as ${JSON.stringify(onDisk.data[id] ?? null).slice(0, 160)}`)
+        }
+      }
+      if (faults.length > 0) wrong.push(`${entry.tool}: ${faults.join('; ')}`)
+    }
+  }
+  check(`each of the other ${EVERY_TOOL.length} tools opens a project of its own and saves it again, files and all`, wrong.length === 0, wrong.join(' | '))
+  check('no errors in the console', problems.length === 0, problems.slice(0, 3).join(' | '))
+  await shot('7-project-every-tool')
+  // back to the tumbler tool, with the first projects in the list again
+  await listRecent([projectFile, outlineFile])
   await evaluate(`(async () => {
+    ${TOOL('Tumbler')}
+    ${WAIT(500)}
+  })()`)
+
+  // ---------------------------------------------------------------- a project of another tool
+  // The cut outline tool is left with something set that no file holds; opening a project into
+  // it asks about that first, whichever tool is on screen.
+  const asked = await evaluate(`(async () => {
+    ${TOOL('Outline')}
+    ${WAIT(500)}
+    ${BUTTON('None')}.click()
+    ${WAIT(300)}
+    const untitled = ${PROJECT}
+    ${TOOL('Tumbler')}
+    ${WAIT(400)}
+    const found = await ${MENU_ITEM('file', 'Smoke outline.etproj')}
+    ${UNTIL(`document.querySelector('dialog[open] h2')`)}
+    const dialog = document.querySelector('dialog[open] h2')?.textContent
+    const about = document.querySelector('dialog[open] [data-save-first]')?.dataset.saveFirst
+    const still = ${TOOL_NOW}
+    Array.from(document.querySelectorAll('dialog button')).find((b) => b.textContent === "Don't save")?.click()
+    ${UNTIL(`${TOOL_NOW} === 'Outline'`)}
+    ${WAIT(1200)}
+    return [untitled.name, untitled.changed, found, dialog, about, still].join(',')
+  })()`)
+  check('opening a project asks about what its tool would lose', asked === 'Untitled project,true,true,Save this project first?,cut-outline,Tumbler', asked)
+  const outlineOpened = await evaluate(`[${TOOL_NOW}, ${FIELD('Artwork width')}, ${FIELD('Distance from the artwork')}, !!document.querySelector('[title="badge.svg"]'),
+      document.querySelector('[role="radiogroup"][aria-label="Hanging"] [aria-checked="true"]')?.textContent,
+      document.querySelectorAll('svg[aria-label="Artwork with its cut line"] #cut path[stroke="#ff0000"]').length].join(',')`)
+  state = await evaluate(PROJECT)
+  check('a project of another tool opens there, with the artwork that was open in it', outlineOpened === 'Outline,60,5,true,Hole only,1', outlineOpened)
+  check('it is named and unchanged too', state.name === 'Smoke outline.etproj' && !state.changed && state.notice === 'Opened Smoke outline.etproj', JSON.stringify(state))
+  await shot('7-project-outline')
+
+  const outlineSaved = await evaluate(`(async () => {
+    ${BUTTON('Tab with a hole')}.click()
+    ${WAIT(300)}
+    const changed = !!document.querySelector('[data-project-name] [aria-label="Changes not saved"]')
+    ${KEY({ key: 's', code: 'KeyS', ctrlKey: true })}
+    ${WAIT(900)}
+    return changed + ',' + !!document.querySelector('[data-project-name] [aria-label="Changes not saved"]') + ',' + document.querySelector('[data-notice]')?.textContent
+  })()`)
+  const outlineOnDisk = JSON.parse(readFileSync(outlineFile, 'utf8'))
+  check(
+    'Ctrl+S saves the project of the tool on screen, artwork and all',
+    outlineSaved === 'true,false,Saved Smoke outline.etproj' &&
+      outlineOnDisk.tool === 'cut-outline' &&
+      outlineOnDisk.data.settings.hanger === 'tab' &&
+      outlineOnDisk.data.settings.distance === 5 &&
+      outlineOnDisk.data.settings.smooth === 1 &&
+      outlineOnDisk.data.artwork.name === 'badge.svg' &&
+      outlineOnDisk.data.artwork.with.width === 60 &&
+      Buffer.from(outlineOnDisk.data.artwork.data, 'base64').toString() === badge,
+    `${outlineSaved} ${JSON.stringify(outlineOnDisk.data.settings)}`
+  )
+  check('and leaves the other tool\'s file alone', JSON.parse(readFileSync(projectFile, 'utf8')).tool === 'tapered-tumbler')
+
+  const each = await evaluate(`(async () => {
+    ${TOOL('Tumbler')}
+    ${WAIT(500)}
+    const tumbler = ${PROJECT}.name + '|' + document.title
+    ${TOOL('Outline')}
+    ${WAIT(500)}
+    return tumbler + '|' + ${PROJECT}.name + '|' + document.title
+  })()`)
+  check('each tool keeps its own project open', each === 'Smoke badge.etproj|Smoke badge.etproj – Laser Tools|Smoke outline.etproj|Smoke outline.etproj – Laser Tools', each)
+
+  // File > New in one tool starts a blank project there and leaves the other tool's project open
+  const fresh2 = await evaluate(`(async () => {
+    ${KEY({ key: 'n', code: 'KeyN', ctrlKey: true })}
+    ${WAIT(500)}
+    const outline = [${PROJECT}.name, ${PROJECT}.changed, ${PROJECT}.dialog, !!document.querySelector('button[data-sample]'), ${FIELD('Distance from the artwork')}].join(',')
+    ${TOOL('Tumbler')}
+    ${WAIT(500)}
+    return outline + '|' + ${PROJECT}.name
+  })()`)
+  check('New project clears the tool on screen and no other', fresh2 === 'Untitled project,false,,true,2|Smoke badge.etproj', fresh2)
+
+  const gone = await evaluate(`(async () => {
+    const found = await ${MENU_ITEM('file', 'Smoke trace.etproj')}
+    ${WAIT(800)}
+    return [found, ${TOOL_NOW}, ${PROJECT}.name, document.querySelector('[data-notice]')?.textContent].join('|')
+  })()`)
+  check(
+    'a project of a tool that was removed is refused, and nothing changes',
+    gone === 'true|Tumbler|Smoke badge.etproj|The project could not be opened. This project was made with a tool this version of the app does not have.',
+    gone
+  )
+
+  // ---------------------------------------------------------------- closing with unsaved changes
+  // Two tools are left with changes to their files; the window is closed from a third.
+  await evaluate(`(async () => {
+    const found = await ${MENU_ITEM('file', 'Smoke outline.etproj')}
+    ${UNTIL(`${TOOL_NOW} === 'Outline'`)}
+    ${WAIT(1000)}
+    ${BUTTON('None')}.click()
+    ${WAIT(300)}
+    ${TOOL('Tumbler')}
+    ${WAIT(500)}
     ${RADIO('Rotary type', 'Roller')}.click()
     ${WAIT(400)}
     // the question has to come from whichever tool is on screen
@@ -2325,19 +2629,41 @@ try {
   state = await evaluate(PROJECT)
   check('closing with unsaved changes asks first', state.dialog === 'Save the changes to Smoke badge.etproj?', JSON.stringify(state))
   await shot('8-save-first')
-  await evaluate(`(async () => {
+  const kept = await evaluate(`(async () => {
+    const about = document.querySelector('dialog[open] [data-save-first]')?.dataset.saveFirst
     Array.from(document.querySelectorAll('dialog button')).find((b) => b.textContent === 'Cancel').click()
     ${WAIT(300)}
+    const dialog = ${PROJECT}.dialog
+    ${TOOL('Tumbler')}
+    ${WAIT(400)}
+    const tumbler = ${PROJECT}.changed
+    ${TOOL('Outline')}
+    ${WAIT(400)}
+    const outline = ${PROJECT}.changed
+    ${TOOL('Kerf')}
+    ${WAIT(400)}
+    return [about, dialog, tumbler, outline].join(',')
   })()`)
-  state = await evaluate(PROJECT)
-  check('Cancel keeps the window open and the change', state.dialog === '' && state.changed, JSON.stringify(state))
+  check('Cancel keeps the window open and the changes of both tools', kept === 'tapered-tumbler,,true,true', kept)
   check('no errors in the console', problems.length === 0, problems.slice(0, 3).join(' | '))
 
-  await pressClose()
-  await new Promise((r) => setTimeout(r, 1000))
+  // Closed through the File menu this time, which asks the same way. (A second signal of the kind
+  // pressClose sends ends the app outright on Linux, with nothing asked.)
+  const second = await Promise.race([
+    exited.then(() => 'the app closed before it had asked'),
+    evaluate(`(async () => {
+      const found = await ${MENU_ITEM('file', 'Exit')}
+      ${UNTIL(`document.querySelector('dialog[open] h2')`)}
+      const first = document.querySelector('dialog[open] h2')?.textContent
+      Array.from(document.querySelectorAll('dialog button')).find((b) => b.textContent === "Don't save").click()
+      ${UNTIL(`document.querySelector('dialog[open] h2') && document.querySelector('dialog[open] h2').textContent !== first`)}
+      return first + '|' + document.querySelector('dialog[open] h2')?.textContent + '|' + document.querySelector('dialog[open] [data-save-first]')?.dataset.saveFirst
+    })()`)
+  ])
+  check('closing asks about every tool that would lose work', second === 'Save the changes to Smoke badge.etproj?|Save the changes to Smoke outline.etproj?|cut-outline', second)
   evaluate(`[...document.querySelectorAll('dialog button')].find((b) => b.textContent === "Don't save").click()`).catch(() => {})
   check("Don't save closes the app", await closedWithin(15000))
-  check('and leaves the file as it was last saved', JSON.parse(readFileSync(projectFile, 'utf8')).data.settings.rotary === 'chuck')
+  check('and leaves the files as they were last saved', JSON.parse(readFileSync(projectFile, 'utf8')).data.settings.rotary === 'chuck' && JSON.parse(readFileSync(outlineFile, 'utf8')).data.settings.hanger === 'tab')
 } catch (e) {
   console.log(`FAIL  ${e instanceof Error ? e.message : e}`)
   failures.push('run')

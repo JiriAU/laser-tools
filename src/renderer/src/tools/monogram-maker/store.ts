@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { FrameKind, InterlockOptions, MonogramStyle } from '../../core/monogram/monogram'
+import type { SourceFile } from '../../app/toolProject'
 import type { FlatDoc } from '../../core/svg/types'
 
 export interface MonogramSettings {
@@ -81,9 +82,18 @@ export const useMonogram = create<MonogramSettings & { patch(p: Partial<Monogram
   )
 )
 
-/** A frame of the user's own, from an SVG file. Kept while the app runs, and not from one run to the next. */
-export const useOwnFrame = create<{ name: string; doc: FlatDoc | null; set(name: string, doc: FlatDoc | null): void }>()((set) => ({
+/** A frame of the user's own, from an SVG file. The app does not keep it from one run to the next; a project does. */
+export const useOwnFrame = create<{
+  name: string
+  doc: FlatDoc | null
+  /** the file as it was opened, which a project carries */
+  source: SourceFile | null
+  open(source: SourceFile, doc: FlatDoc): void
+  clear(): void
+}>()((set) => ({
   name: '',
   doc: null,
-  set: (name, doc) => set({ name, doc })
+  source: null,
+  open: (source, doc) => set({ name: source.name.replace(/\.[^.]+$/, ''), doc, source }),
+  clear: () => set({ name: '', doc: null, source: null })
 }))

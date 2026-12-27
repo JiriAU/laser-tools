@@ -77,8 +77,7 @@ export function SliceFormTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open a 3D model', filters: STL_FILTER })
       if (!file) return
-      const read = parseStl(file.bytes)
-      model.set({ name: file.name, mesh: read })
+      model.set({ name: file.name, mesh: parseStl(file.bytes), source: file })
       s.patch({ shape: 'file' })
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })

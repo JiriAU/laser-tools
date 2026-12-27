@@ -1,12 +1,13 @@
 import { Download } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
+import { readDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { type SourceFile, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { type CutOutline, type Hanger, THIN_COLOR, cutFile, cutOutline, cutPreview, placeArtwork } from '../../core/shape/cutOutline'
 import { regionOfArtwork } from '../../core/shape/region'
-import { countPaths, flattenSvg } from '../../core/svg/flatten'
+import { countPaths } from '../../core/svg/flatten'
 import { CUT_COLOR, usesColor } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
 import type { FlatGroup, Rect } from '../../core/svg/types'
@@ -58,17 +59,13 @@ export function CutOutlineTool(): ReactNode {
   }, [placed, region, s.distance, s.smooth, s.holes, s.hanger, s.holeDiameter, s.rim, s.angle, s.minWidth])
   const ok = built && !('error' in built) ? built : null
 
-  const load = (name: string, text: string): void => {
-    const doc = flattenSvg(parseSvg(text.replace(/^\uFEFF/, '')))
-    if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-    art.open(name, doc)
-  }
+  const load = (file: SourceFile): void => art.open(file, readDrawing(file))
 
   const openArtwork = async (): Promise<void> => {
     setMessage(null)
     try {
       const file = await platform.openFile({ title: 'Open artwork', filters: SVG_FILTER })
-      if (file) load(file.name, new TextDecoder().decode(file.bytes))
+      if (file) load(file)
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -111,7 +108,7 @@ export function CutOutlineTool(): ReactNode {
             <button
               type="button"
               data-sample
-              onClick={() => load('sample-star.svg', SAMPLE)}
+              onClick={() => load(fileOf('sample-star.svg', SAMPLE))}
               className="self-start text-[12px] text-accent underline-offset-2 hover:underline"
             >
               or try it with a sample star

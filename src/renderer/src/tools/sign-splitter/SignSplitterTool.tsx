@@ -1,7 +1,9 @@
 import { Download, FolderOpen } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
+import { openDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { type SourceFile, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { BED_PRESETS, type BedPreset } from '../../core/jig/layout'
 import { placeArtwork } from '../../core/shape/cutOutline'
@@ -9,9 +11,7 @@ import { regionToCurves } from '../../core/shape/fitCurves'
 import { type Region, grow, regionBounds, roomyPoint } from '../../core/shape/region'
 import { type BoardShape, type JoinShape, type SignPiece, type SplitSign, artOver, marksOver, splitSign } from '../../core/split/split'
 import { transformGroup } from '../../core/svg/document'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, GUIDE_COLOR, SCORE_COLOR, cutStyle, guideStyle, scoreStyle } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { IDENTITY, translate } from '../../core/svg/transform'
 import type { FlatGroup, FlatImage, FlatNode } from '../../core/svg/types'
@@ -147,16 +147,12 @@ export function SignSplitterTool(): ReactNode {
     return { group: { type: 'group', children }, labels }
   }, [sign, placed, s.marks])
 
-  const load = (name: string, text: string): void => {
-    const doc = flattenSvg(parseSvg(text.replace(/^\uFEFF/, '')))
-    if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-    design.set({ name, doc })
-  }
+  const load = (file: SourceFile): void => design.set(openDrawing(file))
   const open = async (): Promise<void> => {
     setMessage(null)
     try {
       const file = await platform.openFile({ title: 'Open the design', filters: SVG_FILTER })
-      if (file) load(file.name, new TextDecoder().decode(file.bytes))
+      if (file) load(file)
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -239,7 +235,7 @@ export function SignSplitterTool(): ReactNode {
                 className="text-accent underline"
                 onClick={() => {
                   try {
-                    load('sample sign.svg', SAMPLE)
+                    load(fileOf('sample sign.svg', SAMPLE))
                   } catch (e) {
                     setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
                   }

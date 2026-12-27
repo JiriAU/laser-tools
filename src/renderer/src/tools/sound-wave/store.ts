@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { Source, SourceFile } from '../../app/toolProject'
 import type { QrEngrave } from '../../core/qr/outline'
 import type { QrPlace } from '../../core/soundwave/art'
 import type { Clip } from '../../core/soundwave/peaks'
@@ -79,22 +80,42 @@ export const useSoundWave = create<SoundWaveSettings & { patch(p: Partial<SoundW
   )
 )
 
+/** What the sample recording is called. */
+export const SAMPLE_NAME = 'Sample'
+
+/** What a recording is called: its file's name without the ending. */
+export function recordingName(file: SourceFile): string {
+  return file.name.replace(/\.[^.]+$/, '')
+}
+
 /** The recording and the part of it in use. Kept while the app runs, and not from one run to the next. */
 export interface Recording {
   name: string
   clip: Clip | null
+  /** the file the recording was read from, or the sample; null with no recording */
+  source: Source | null
   /** the part in use, in seconds */
   from: number
   to: number
-  set(name: string, clip: Clip): void
+  /** Take a recording, with the part of it in use: all of it when none is given. */
+  set(name: string, clip: Clip, source: Source, part?: { from: number; to: number }): void
   choose(from: number, to: number): void
+  clear(): void
 }
 
 export const useRecording = create<Recording>()((set) => ({
   name: '',
   clip: null,
+  source: null,
   from: 0,
   to: 0,
-  set: (name, clip) => set({ name, clip, from: 0, to: clip.samples.length / clip.rate }),
-  choose: (from, to) => set({ from: Math.min(from, to), to: Math.max(from, to) })
+  set: (name, clip, source, part) => {
+    const seconds = clip.samples.length / clip.rate
+    const from = part ? Math.min(seconds, Math.max(0, Math.min(part.from, part.to))) : 0
+    const to = part ? Math.min(seconds, Math.max(0, Math.max(part.from, part.to))) : seconds
+    // a part with nothing in it would leave nothing to draw
+    set({ name, clip, source, from: to > from ? from : 0, to: to > from ? to : seconds })
+  },
+  choose: (from, to) => set({ from: Math.min(from, to), to: Math.max(from, to) }),
+  clear: () => set({ name: '', clip: null, source: null, from: 0, to: 0 })
 }))

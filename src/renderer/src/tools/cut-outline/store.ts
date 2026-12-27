@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { SourceFile } from '../../app/toolProject'
 import type { FlatDoc } from '../../core/svg/types'
 
 export interface CutOutlineSettings {
@@ -39,18 +40,23 @@ export const useCutOutline = create<CutOutlineSettings & { patch(p: Partial<CutO
   )
 )
 
-/** The artwork that was opened. Not saved: it is opened again from its file when needed. */
+/** The artwork that was opened. The app does not keep it from one run to the next; a project does. */
 export const useCutArtwork = create<{
   name: string | null
   doc: FlatDoc | null
+  /** the file as it was opened, which a project carries */
+  source: SourceFile | null
   /** the width asked for, or null for the size the file gives */
   width: number | null
-  open(name: string, doc: FlatDoc): void
+  open(source: SourceFile, doc: FlatDoc, width?: number | null): void
   setWidth(width: number | null): void
+  clear(): void
 }>((set) => ({
   name: null,
   doc: null,
+  source: null,
   width: null,
-  open: (name, doc) => set({ name, doc, width: null }),
-  setWidth: (width) => set({ width })
+  open: (source, doc, width = null) => set({ name: source.name, doc, source, width }),
+  setWidth: (width) => set({ width }),
+  clear: () => set({ name: null, doc: null, source: null, width: null })
 }))

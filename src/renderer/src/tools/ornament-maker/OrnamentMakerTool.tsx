@@ -1,23 +1,23 @@
 import { Download, FolderOpen } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
+import { openDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { useAppUnits } from '../../app/units'
 import { BED_PRESETS, type BedPreset } from '../../core/jig/layout'
 import { type Ornament, type OrnamentShape, assembleOrnament, builtInShape, makeOrnament } from '../../core/ornament/ornament'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { regionToCurves } from '../../core/shape/fitCurves'
-import { type Region, grow, piecesOf, regionArea, regionOfArtwork, unite, withoutHoles } from '../../core/shape/region'
+import { type Region, grow, piecesOf, regionOfArtwork, unite, withoutHoles } from '../../core/shape/region'
 import { transformGroup } from '../../core/svg/document'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, cutStyle } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode } from '../../core/svg/types'
 import { errorText, platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { Crate3D } from '../crate-maker/Crate3D'
+import { readOrnamentArt } from './art'
 import { useOrnament, useOrnamentArt } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
@@ -114,9 +114,7 @@ export function OrnamentMakerTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open the artwork', filters: SVG_FILTER })
       if (!file) return
-      const doc = flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, '')))
-      if (!placeArtwork(doc, null) || regionArea(regionOfArtwork(doc.root)) <= 0) throw new Error('Nothing filled is drawn in that file. Text has to be converted to outlines first.')
-      held.set({ name: file.name, doc })
+      held.set(openDrawing(file, readOrnamentArt))
       s.patch({ shape: 'artwork' })
     } catch (e) {
       setMessage({ tone: 'bad', text: errorText(e) })

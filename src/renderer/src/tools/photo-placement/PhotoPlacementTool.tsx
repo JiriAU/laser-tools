@@ -2,14 +2,13 @@ import { keep, runJob } from '../../background/client'
 import { Download, ImagePlus, X } from 'lucide-react'
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { type SourceFile, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import type { Pt } from '../../core/bezier/cubic'
-import { boxIsEmpty } from '../../core/bezier/cubic'
 import {
   type Camera,
   type Homography,
   type Marker,
-  type Picture,
   type Placement,
   type QuadFault,
   SAMPLE,
@@ -30,8 +29,6 @@ import {
   placedFile,
   placedHeight,
   quadFault,
-  sampleMarks,
-  samplePicture,
   seenOnLift,
   shownArea,
   straighten,
@@ -39,7 +36,6 @@ import {
 } from '../../core/placement'
 import { setPngDpi } from '../../core/raster/png'
 import { transformGroup } from '../../core/svg/document'
-import { contentBox } from '../../core/svg/flatten'
 import { GUIDE_COLOR, guideStyle, scoreStyle, usesColor } from '../../core/svg/laser'
 import { serializeSvg } from '../../core/svg/serialize'
 import { IDENTITY, translate } from '../../core/svg/transform'
@@ -48,10 +44,9 @@ import { MM_PER_INCH } from '../../core/svg/units'
 import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
-import { readPicture } from '../../ui/photo'
-import { readArtworkFile } from '../tapered-tumbler/artwork'
+import { blobOf, canvasOf, openPlacedPhoto, readPlacedArtwork, samplePlacedPhoto } from './opened'
 import { SAMPLE_ARTWORK } from './sample'
-import { type MarkerChoice, type PlacedArtwork, type PlacedPhoto, markerOf, usePlacement, usePlacementSettings } from './store'
+import { type MarkerChoice, markerOf, usePlacement, usePlacementSettings } from './store'
 
 /** xTool Studio and XCS read SVG user units as 96 per inch. */
 const LASER_DPI = 96
@@ -59,8 +54,6 @@ const SVG_FILTER = [{ name: 'SVG', extensions: ['svg'] }]
 const PNG_FILTER = [{ name: 'PNG image', extensions: ['png'] }]
 const PICTURE_FILTER = [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png', 'webp'] }]
 const ARTWORK_FILTER = [{ name: 'Artwork', extensions: ['svg', 'png', 'jpg', 'jpeg'] }]
-/** A larger photo is made smaller when it is opened: more pixels than this add nothing a lens resolves. */
-const MOST_PHOTO_PIXELS = 24_000_000
 /** The most pixels of the straightened picture on the screen, and of the proof picture. */
 const VIEW_PIXELS = 3_000_000
 const PROOF_PIXELS = 8_000_000
@@ -83,47 +76,6 @@ const FAULTS: Record<QuadFault, string> = {
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
-}
-
-function canvasOf(picture: Picture): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = picture.width
-  canvas.height = picture.height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('The picture could not be drawn.')
-  // copy into a fresh array: ImageData needs a plain ArrayBuffer behind it
-  const pixels = new Uint8ClampedArray(picture.data.length)
-  pixels.set(picture.data)
-  ctx.putImageData(new ImageData(pixels, picture.width, picture.height), 0, 0)
-  return canvas
-}
-
-function blobOf(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The picture could not be made.'))), type, quality))
-}
-
-/** A photo as the tool keeps it: its pixels to measure in, and a copy to show. */
-async function photoOf(name: string, source: ImageBitmap | Picture): Promise<PlacedPhoto> {
-  let canvas: HTMLCanvasElement
-  let picture: Picture
-  if ('data' in source) {
-    canvas = canvasOf(source)
-    picture = source
-  } else {
-    const k = Math.min(1, Math.sqrt(MOST_PHOTO_PIXELS / (source.width * source.height)))
-    canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(source.width * k))
-    canvas.height = Math.max(1, Math.round(source.height * k))
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })
-    if (!ctx) throw new Error('The photo could not be read.')
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
-    source.close()
-    picture = { data: ctx.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height }
-  }
-  return { name, picture, href: URL.createObjectURL(await blobOf(canvas, 'image/jpeg', 0.92)) }
 }
 
 /** The numbers that are dragged onto the marker's corners, at one size on the screen however far the photo is zoomed. */
@@ -286,18 +238,18 @@ export function PhotoPlacementTool(): ReactNode {
   }, [marker, markerOk, lifted, camera, s.lift, placedArt, s.shade])
 
   // ------------------------------------------------------------------ opening things
-  const takePhoto = async (name: string, source: ImageBitmap | Picture, at?: Pt[]): Promise<void> => {
+  // a straightened picture belongs to the photo it was made from, also a photo that came with a project
+  useEffect(() => {
     setFlat((before) => {
       if (before) URL.revokeObjectURL(before.href)
       return null
     })
-    setPhoto(await photoOf(name, source), at)
-  }
-  const readPhoto = async (name: string, bytes: Uint8Array): Promise<void> => {
+  }, [photo])
+  const readPhoto = async (file: SourceFile): Promise<void> => {
     setStatus(null)
     setBusy('photo')
     try {
-      await takePhoto(name.replace(/\.[^.]+$/, ''), await readPicture(bytes))
+      setPhoto(await openPlacedPhoto(file))
       setView('photo')
     } catch (e) {
       setStatus({ tone: 'bad', text: message(e) })
@@ -307,18 +259,15 @@ export function PhotoPlacementTool(): ReactNode {
   }
   const openPhoto = async (): Promise<void> => {
     const file = await platform.openFile({ title: 'Open a photo of the item', filters: PICTURE_FILTER })
-    if (file) await readPhoto(file.name, file.bytes)
+    if (file) await readPhoto(file)
   }
 
-  const readArtwork = async (name: string, bytes: Uint8Array, at?: Placement): Promise<void> => {
+  const readArtwork = async (file: SourceFile, at?: Placement): Promise<void> => {
     setStatus(null)
     try {
-      const loaded = await readArtworkFile(name, bytes)
-      const box = contentBox(loaded.doc.root)
-      if (boxIsEmpty(box) || !(box.maxX > box.minX) || !(box.maxY > box.minY)) throw new Error('Nothing is drawn in that file.')
-      const made: PlacedArtwork = { name: name.replace(/\.[^.]+$/, ''), doc: loaded.doc, box }
+      const made = await readPlacedArtwork(file)
       // at the size the file gives it, but no wider than half the marker; in the middle of the marker
-      const doc = loaded.doc
+      const { doc, box } = made
       const toMm = doc.physicalMm && doc.artboard.width > 0 ? doc.physicalMm.width / doc.artboard.width : MM_PER_INCH / 96
       const width = Math.min((box.maxX - box.minX) * toMm, Math.max(10, marker.width / 2))
       setArtwork(made, at ?? { x: marker.width / 2, y: marker.height / 2, width: +width.toFixed(2), turn: 0 })
@@ -328,7 +277,7 @@ export function PhotoPlacementTool(): ReactNode {
   }
   const openArtwork = async (): Promise<void> => {
     const file = await platform.openFile({ title: 'Open the artwork', filters: ARTWORK_FILTER })
-    if (file) await readArtwork(file.name, file.bytes)
+    if (file) await readArtwork(file)
   }
 
   /** The made-up photo of a slate between the laser's marks, with everything set as it was taken. */
@@ -338,10 +287,10 @@ export function PhotoPlacementTool(): ReactNode {
     try {
       // a moment for "working" to show: drawing the photo takes a second
       await new Promise((r) => setTimeout(r, 30))
-      const picture = samplePicture(1600)
+      const opened = await samplePlacedPhoto()
       s.patch({ marker: 'marks', marksW: SAMPLE.marker.width, marksH: SAMPLE.marker.height, lift: SAMPLE.thick, cameraHeight: SAMPLE.cameraHeight, shade: 'light' })
-      await takePhoto('sample slate', picture, sampleMarks(picture.width, picture.height))
-      await readArtwork('sample wreath.svg', new TextEncoder().encode(SAMPLE_ARTWORK), { x: 104, y: 72, width: 56, turn: -8 })
+      setPhoto(opened.photo, opened.marks)
+      await readArtwork(fileOf('sample wreath.svg', SAMPLE_ARTWORK), { x: 104, y: 72, width: 56, turn: -8 })
       setView('flat')
     } catch (e) {
       setStatus({ tone: 'bad', text: message(e) })
@@ -355,10 +304,10 @@ export function PhotoPlacementTool(): ReactNode {
     setOver(false)
     const file = e.dataTransfer.files[0]
     if (!file) return
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    const dropped: SourceFile = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
     // a drawing is always artwork; a picture is the photo, until there is one and its straightened view is open
-    if (/\.svg$/i.test(file.name) || (photo && view === 'flat')) await readArtwork(file.name, bytes)
-    else await readPhoto(file.name, bytes)
+    if (/\.svg$/i.test(file.name) || (photo && view === 'flat')) await readArtwork(dropped)
+    else await readPhoto(dropped)
   }
 
   // ------------------------------------------------------------------ saving

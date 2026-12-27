@@ -98,7 +98,8 @@ src/renderer/src/core      calculations, no interface code
 src/renderer/src/tools     one folder per tool
   tapered-tumbler/panels/  one file per section of the side panels
   tapered-tumbler/preview/ the flat and 3D previews; stage.ts is the 3D tumbler apart from the window, shared with proof.ts
-  tapered-tumbler/project* what a project file holds for this tool
+  tapered-tumbler/project* what a project file holds for this tool (its own code: it came first)
+  <tool>/project.ts        what a project file holds for every other tool (see "Projects" below)
   photo-prep/              photos cropped, adjusted and turned into dots or into line art
   pattern-maker/           seamless patterns for a tumbler or a flat sheet
   generated-art/           mandalas, spirographs, mazes and knots
@@ -132,8 +133,24 @@ src/renderer/src/tools     one folder per tool
 src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art, a straightened photo) are worked out there, off the window's thread
 src/renderer/src/ui        shared controls, the menu, the dialog, the side panel and the flat preview
 src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts)
-tests/                     unit tests for everything under core, for project files and for updates
+tests/                     unit tests for everything under core, for project files (every tool's, in toolProject.test.ts) and for updates
 scripts/                   the smoke check, the speed check, the release command, the update trial, and scripts that make the app icon, the test font, the star map's star list and the third-party notices
 ```
 
-To add a tool, create a folder under `src/renderer/src/tools/` and add an entry to `src/renderer/src/app/toolRegistry.ts`, with its component as `toolPart(() => import('../tools/…'), 'NameOfTool')`: a tool's code is then read only when the tool is first opened (or in the background, once the window is quiet after the start), so that each tool added does not slow down the start. Do not import a tool's component, or code only it uses, from `app/` directly, or that code is read at the start again. Lay its settings out with `ToolPanel` and `PanelSection` from `app/Panels.tsx`. Give the entry a `project` (see `ToolProject` in `app/tool.ts`) to let the File menu save and open its work, and a `settings` component for its part of the Settings window. The app holds one open project: so far only the tumbler tool keeps projects, and a second tool that does would need `app/project.ts` to keep a file name and a saved state for each.
+To add a tool, create a folder under `src/renderer/src/tools/` and add an entry to `src/renderer/src/app/toolRegistry.ts`, with its component as `toolPart(() => import('../tools/…'), 'NameOfTool')`: a tool's code is then read only when the tool is first opened (or in the background, once the window is quiet after the start), so that each tool added does not slow down the start. Do not import a tool's component, or code only it uses, from `app/` directly, or that code is read at the start again. Lay its settings out with `ToolPanel` and `PanelSection` from `app/Panels.tsx`. Give the entry a `project`, as `lazyProject(() => import('../tools/…/project'), 'nameOfProject')`, which lets the File menu save and open its work (see "Projects" below), and a `settings` component for its part of the Settings window.
+
+### Projects
+
+Every tool has a project of its own, and `app/project.ts` keeps one open project for each: its file name, where it is, and whether it has changes. The File menu's New, Save and Save as work on the tool on screen. Open reads the file first, finds the tool it names (`tool` in the file), asks about that tool's unsaved work, and shows the tool. Closing asks about every tool whose project has a file and changes. A tool's project code is loaded like its component, when it is first wanted (`lazyProject`), and its project is followed for changes from the first time the tool is shown.
+
+A tool describes its project in `tools/<tool>/project.ts` with `settingsProject` from `app/toolProject.ts`:
+
+- `store` and `blank`: the tool's settings store and the settings it starts with. A project holds every key of `blank` except those named in `view` (which tab is up, an exploded view), which stay with the app.
+- `choices`: for every setting that is one of a few words, the words it may be, as an object. The compiler refuses the file when a word is missing or one too many, so a setting added to a store cannot be forgotten here. A file is read with `conform`: whatever is missing or of the wrong kind is taken from `blank`, so a file from another version or one edited by hand never leaves a tool with a setting it cannot work with. `special` is for a setting `conform` cannot know how to read (a list that starts empty, words inside a nested setting).
+- `pieces`: what belongs to the job besides the settings, each under a name of its own in the file. A file opened in the tool is a `filePiece` (or a `drawingPiece` from `app/drawing.ts` for an SVG drawing): the project carries the file's bytes as they were opened, and opening the project reads them again with the same function the tool's Open button uses. So the tool's session store keeps a `source` next to what it read from it, and the reading lives in a function of its own that both call. Keep it that way: what a tool makes of a file may change from version to version, the file does not. Something that is not a file gets a `ProjectPiece` written by hand (the heights of a topographic map, the list of parts to nest, bridges moved by hand).
+- `toFile`: for a setting that points at something outside the project. `withMaterial` (`app/projectMaterial.ts`) writes a saved material's thickness and kerf next to its id.
+- `fonts`: for a tool that sets text, `fontSettings` from `app/projectFont.ts`. The font picker takes a font by itself where none is chosen, and that must not count as a change to the project.
+
+A project must not change by itself after it was opened: a component that tidies a setting when it is shown makes a project that was just opened look changed. The smoke check opens and saves a project in every tool and reports that.
+
+`tests/toolProject.test.ts` loads every tool's project and checks that it starts untouched, comes back from its own file the same, and refuses a damaged file without changing anything. A new tool is covered by it as soon as it is in the registry; add a case of its own when it has a piece.

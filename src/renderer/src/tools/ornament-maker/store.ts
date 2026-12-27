@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { BedPreset } from '../../core/jig/layout'
 import type { OrnamentShape } from '../../core/ornament/ornament'
-import type { FlatDoc } from '../../core/svg/types'
+import type { OpenedDrawing } from '../../app/drawing'
 
 export interface OrnamentSettings {
   shape: OrnamentShape | 'artwork'
@@ -52,5 +52,5 @@ export const useOrnament = create<OrnamentSettings & { patch(p: Partial<Ornament
   )
 )
 
-/** Artwork opened for the ornament, kept while the app is open. */
-export const useOrnamentArt = create<{ art: { name: string; doc: FlatDoc } | null; set(art: { name: string; doc: FlatDoc } | null): void }>((set) => ({ art: null, set: (art) => set({ art }) }))
+/** Artwork opened for the ornament. The app does not keep it from one run to the next; a project does. */
+export const useOrnamentArt = create<{ art: OpenedDrawing | null; set(art: OpenedDrawing | null): void }>((set) => ({ art: null, set: (art) => set({ art }) }))

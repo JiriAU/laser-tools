@@ -3,32 +3,23 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { useAppUnits } from '../../app/units'
-import type { Subpath } from '../../core/bezier/cubic'
-import { BED_PRESETS, type Bed, type BedPreset, type ItemShape, type JigFiles, type JigLayout, type JigOptions, jigFiles, layoutJig, outlineItem, resizeOutline } from '../../core/jig/layout'
-import { flattenSvg } from '../../core/svg/flatten'
+import { BED_PRESETS, type Bed, type BedPreset, type ItemShape, type JigFiles, type JigLayout, type JigOptions, jigFiles, layoutJig, resizeOutline } from '../../core/jig/layout'
 import { CUT_COLOR, GUIDE_COLOR, SCORE_COLOR } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { IDENTITY } from '../../core/svg/transform'
-import type { FlatGroup, FlatNode } from '../../core/svg/types'
-import { MM_PER_INCH } from '../../core/svg/units'
+import type { FlatGroup } from '../../core/svg/types'
 import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, Stat, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 // The drawing program is one setting for the whole app; it lives with the tumbler tool, where it was first needed.
 import { DrawingProgram } from '../tapered-tumbler/panels/fields'
 import { useSettings } from '../tapered-tumbler/store'
+import { readJigOutline } from './outline'
 import { useJig, useJigOutline } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
 const LASER_DPI = 96
 const SVG_FILTER = [{ name: 'SVG', extensions: ['svg'] }]
-
-function allSubpaths(node: FlatNode, out: Subpath[] = []): Subpath[] {
-  if (node.type === 'group') node.children.forEach((c) => allSubpaths(c, out))
-  else if (node.type === 'path') out.push(...node.subpaths)
-  return out
-}
 
 function mm(v: number): string {
   return String(+v.toFixed(2))
@@ -82,11 +73,7 @@ export function JigLayoutTool(): ReactNode {
     try {
       const file = await platform.openFile({ title: 'Open the item outline', filters: SVG_FILTER })
       if (!file) return
-      const doc = flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, '')))
-      const unitsToMm = doc.physicalMm && doc.artboard.width > 0 ? doc.physicalMm.width / doc.artboard.width : MM_PER_INCH / 96
-      const shape = outlineItem(allSubpaths(doc.root), unitsToMm)
-      if (!shape || shape.kind !== 'outline') throw new Error('No outline was found in that file. It needs at least one drawn shape; convert text to outlines first.')
-      outline.set(file.name, shape)
+      outline.open(file, readJigOutline(file))
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -184,7 +171,7 @@ export function JigLayoutTool(): ReactNode {
                       value={outline.outline.width}
                       onChange={(w) => {
                         const o = outline.outline
-                        if (o && w > 0) outline.set(outline.name, resizeOutline(o, w) as typeof o)
+                        if (o && w > 0) outline.resize(resizeOutline(o, w) as typeof o)
                       }}
                       min={1}
                       {...num}

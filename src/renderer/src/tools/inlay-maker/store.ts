@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { SourceFile } from '../../app/toolProject'
 import type { FlatDoc } from '../../core/svg/types'
 
 export interface InlaySettings {
@@ -52,23 +53,28 @@ export interface ColourChoice {
   kerf: number
 }
 
-/** The design that was opened and what its colours are made of. Not saved: it is opened again from its file when needed. */
+/** The design that was opened and what its colours are made of. The app does not keep them from one run to the next; a project does. */
 export const useInlayArtwork = create<{
   name: string | null
   doc: FlatDoc | null
+  /** the file as it was opened, which a project carries */
+  source: SourceFile | null
   /** the width asked for, or null for the size the file gives */
   width: number | null
   /** by colour; a colour that is not here has not been changed yet */
   choices: Record<string, ColourChoice>
-  open(name: string, doc: FlatDoc): void
+  open(source: SourceFile, doc: FlatDoc, set?: { width: number | null; choices: Record<string, ColourChoice> }): void
   setWidth(width: number | null): void
   choose(color: string, choice: ColourChoice): void
+  clear(): void
 }>((set) => ({
   name: null,
   doc: null,
+  source: null,
   width: null,
   choices: {},
-  open: (name, doc) => set({ name, doc, width: null, choices: {} }),
+  open: (source, doc, with_ = { width: null, choices: {} }) => set({ name: source.name, doc, source, ...with_ }),
   setWidth: (width) => set({ width }),
-  choose: (color, choice) => set((s) => ({ choices: { ...s.choices, [color]: choice } }))
+  choose: (color, choice) => set((s) => ({ choices: { ...s.choices, [color]: choice } })),
+  clear: () => set({ name: null, doc: null, source: null, width: null, choices: {} })
 }))

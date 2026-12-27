@@ -5,6 +5,7 @@ import { type MandalaRing, mandalaFromSeed } from '../../core/genart/mandala'
 import type { KnotShape } from '../../core/genart/knot'
 import type { MazeShape } from '../../core/genart/maze'
 import type { Region } from '../../core/shape/region'
+import type { SourceFile } from '../../app/toolProject'
 
 export type ArtKind = 'mandala' | 'spiro' | 'maze' | 'knot'
 
@@ -111,9 +112,18 @@ export const useGeneratedArt = create<GeneratedArtSettings & { patch(p: Partial<
   )
 )
 
-/** A motif of the user's own for mandalas, as an outline. Kept while the app runs, and not from one run to the next. */
-export const useMotif = create<{ name: string; region: Region | null; set(name: string, region: Region | null): void }>()((set) => ({
+/** A motif of the user's own for mandalas, as an outline. The app does not keep it from one run to the next; a project does. */
+export const useMotif = create<{
+  name: string
+  region: Region | null
+  /** the file as it was opened, which a project carries */
+  source: SourceFile | null
+  open(source: SourceFile, region: Region): void
+  clear(): void
+}>()((set) => ({
   name: '',
   region: null,
-  set: (name, region) => set({ name, region })
+  source: null,
+  open: (source, region) => set({ name: source.name.replace(/\.[^.]+$/, ''), region, source }),
+  clear: () => set({ name: '', region: null, source: null })
 }))

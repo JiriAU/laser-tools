@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { BedPreset } from '../../core/jig/layout'
 import type { BuiltIn, Mesh } from '../../core/sliceform/mesh'
+import type { SourceFile } from '../../app/toolProject'
 
 export interface SliceFormSettings {
   /** a shape made in the tool, or the model read from a file */
@@ -50,8 +51,15 @@ export const useSliceForm = create<SliceFormSettings & { patch(p: Partial<SliceF
   )
 )
 
-/** The model read from a file, kept while the app is open (not saved: it can be large). */
-export const useSliceModel = create<{ model: { name: string; mesh: Mesh } | null; set(model: { name: string; mesh: Mesh } | null): void }>((set) => ({
+/** A model read from a file, with the file as it was opened, which a project carries. */
+export interface SliceModel {
+  name: string
+  mesh: Mesh
+  source: SourceFile
+}
+
+/** The model read from a file. The app does not keep it from one run to the next (it can be large); a project does. */
+export const useSliceModel = create<{ model: SliceModel | null; set(model: SliceModel | null): void }>((set) => ({
   model: null,
   set: (model) => set({ model })
 }))

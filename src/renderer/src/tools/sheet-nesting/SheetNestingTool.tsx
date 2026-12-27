@@ -5,18 +5,15 @@ import { useAppUnits } from '../../app/units'
 import { keep, useBackground } from '../../background/client'
 import type { NestJob } from '../../background/jobs'
 import { sheetsPreview } from '../../core/crate/sheets'
-import { type NestTurns, partsOfArtwork } from '../../core/nest/nest'
-import { placeArtwork } from '../../core/shape/cutOutline'
+import type { NestTurns } from '../../core/nest/nest'
 import { regionArea, regionBounds } from '../../core/shape/region'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { IDENTITY } from '../../core/svg/transform'
 import { errorText, platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Select, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
-import { sampleParts } from './sample'
+import { readParts, readSampleParts } from './parts'
 import { useNestParts, useNestSettings } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
@@ -63,12 +60,10 @@ export function SheetNestingTool(): ReactNode {
   const total = store.parts.reduce((a, p) => a + p.count, 0)
 
   const load = async (files: { name: string; bytes: Uint8Array }[]): Promise<void> => {
-    const found: ReturnType<typeof partsOfArtwork> = []
+    const found: ReturnType<typeof readParts> = []
     const empty: string[] = []
     for (const file of files) {
-      const doc = flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, '')))
-      const placed = placeArtwork(doc, null)
-      const parts = placed ? partsOfArtwork(file.name.replace(/\.svg$/i, ''), placed.group, s.separate) : []
+      const parts = readParts(file, s.separate)
       if (parts.length === 0) empty.push(file.name)
       found.push(...parts)
     }
@@ -131,7 +126,7 @@ export function SheetNestingTool(): ReactNode {
           <Toggle label="Each separate piece in a file is a part" checked={s.separate} onChange={(separate) => s.patch({ separate })} />
           <Button onClick={() => void open()}>Add parts (SVG)…</Button>
           {store.parts.length === 0 && (
-            <button type="button" data-sample onClick={() => store.add(sampleParts())} className="self-start text-[12px] text-accent underline-offset-2 hover:underline">
+            <button type="button" data-sample onClick={() => store.add(readSampleParts())} className="self-start text-[12px] text-accent underline-offset-2 hover:underline">
               or try it with a few sample parts
             </button>
           )}

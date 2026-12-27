@@ -76,11 +76,12 @@ export function AboutDialog(props: { onClose: () => void }): ReactNode {
   )
 }
 
-/** Asked before a project with changes is replaced or its window closed. */
+/** Asked before a tool's project with changes is replaced or the window closed. */
 export function SaveFirstDialog(): ReactNode {
   const asking = useProject((s) => s.asking)
-  const name = useProject((s) => s.name)
-  if (!asking) return null
+  const name = useProject((s) => (s.asking ? (s.open[s.asking]?.name ?? null) : null))
+  const tool = TOOLS.find((t) => t.id === asking)
+  if (!asking || !tool) return null
   return (
     <Dialog
       title={name ? `Save the changes to ${name}?` : 'Save this project first?'}
@@ -99,10 +100,10 @@ export function SaveFirstDialog(): ReactNode {
         </>
       }
     >
-      <p className="m-0 leading-snug text-muted">
+      <p className="m-0 leading-snug text-muted" data-save-first={tool.id}>
         {name
-          ? 'What you changed since it was last saved is lost if you don’t save it.'
-          : 'It has not been saved to a file yet. What is set up here is lost if you don’t save it.'}
+          ? `This is the project open in ${tool.name}. What you changed since it was last saved is lost if you don’t save it.`
+          : `What is set up in ${tool.name} has not been saved to a file yet. It is lost if you don’t save it.`}
       </p>
     </Dialog>
   )

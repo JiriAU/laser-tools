@@ -12,6 +12,7 @@ import {
   openProject,
   openRecentProject,
   saveProject,
+  useOpenProject,
   useProject
 } from './project'
 import { FINDER_SHORTCUT } from './ToolFinder'
@@ -37,8 +38,7 @@ export function AppMenu(props: {
   /** show where the update that is under way stands */
   onUpdates: () => void
 }): ReactNode {
-  const name = useProject((s) => s.name)
-  const dirty = useProject((s) => s.dirty)
+  const { name, dirty } = useOpenProject()
   const busy = useProject((s) => s.busy)
   const recent = useProject((s) => s.recent)
   const panels = useApp((s) => s.panels)
@@ -47,7 +47,8 @@ export function AppMenu(props: {
   // re-read when the tool changes
   useApp((s) => s.toolId)
   const setTool = useApp((s) => s.setTool)
-  const noProjects = !activeTool().project || busy !== null
+  // every tool keeps projects; the commands wait while one is at work
+  const noProjects = busy !== null
 
   const file: MenuEntry[] = [
     { kind: 'item', label: 'New project', shortcut: 'Ctrl+N', disabled: noProjects, onSelect: () => void newProject() },
@@ -117,7 +118,7 @@ export function AppMenu(props: {
       </div>
       <MenuBar menus={menus} ariaLabel="Application menu" />
 
-      {/* the project, in the middle of the bar whatever stands beside it */}
+      {/* the project of the tool on screen, in the middle of the bar whatever stands beside it */}
       <div className="pointer-events-none absolute inset-x-0 flex justify-center">
         <div data-project-name className="flex max-w-[42%] items-center gap-1.5 text-[12.5px] text-muted">
           {dirty && <span aria-label="Changes not saved" title="Changes not saved" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}

@@ -6,17 +6,15 @@ import { useAppUnits } from '../../app/units'
 import { type Puzzle, type PuzzleStyle, THIN_NECK, type Tray, gridFor, makePuzzle, makeTray, puzzleFile, trayFile } from '../../core/puzzle/jigsaw'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { transformGroup } from '../../core/svg/document'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, CUT_LAST_COLOR, CUT_SECOND_COLOR, usesColor } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
 import type { FlatGroup, FlatNode, Rect } from '../../core/svg/types'
 import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, Stat, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
-import { cropToShape, readPicture } from '../../ui/photo'
-import { samplePicture } from './sample'
+import { cropToShape } from '../../ui/photo'
+import { readPuzzlePicture, samplePuzzlePicture } from './picture'
 import { type PuzzlePicture, usePuzzle, usePuzzlePicture } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
@@ -128,15 +126,7 @@ export function PuzzleMakerTool(): ReactNode {
     setMessage(null)
     try {
       const file = await platform.openFile({ title: 'Open a picture', filters: PICTURE_FILTER })
-      if (!file) return
-      const name = file.name.replace(/\.[^.]+$/, '')
-      if (/\.svg$/i.test(file.name)) {
-        const doc = flattenSvg(parseSvg(new TextDecoder().decode(file.bytes).replace(/^\uFEFF/, '')))
-        if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-        setPicture({ kind: 'drawing', name, doc })
-      } else {
-        setPicture({ kind: 'photo', name, bitmap: await readPicture(file.bytes) })
-      }
+      if (file) setPicture(await readPuzzlePicture(file))
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -144,7 +134,7 @@ export function PuzzleMakerTool(): ReactNode {
   const sample = async (): Promise<void> => {
     setMessage(null)
     try {
-      setPicture({ kind: 'photo', name: 'sample picture', bitmap: await samplePicture() })
+      setPicture(await samplePuzzlePicture())
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }

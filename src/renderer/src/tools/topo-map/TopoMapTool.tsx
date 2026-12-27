@@ -13,18 +13,18 @@ import { CUT_COLOR, SCORE_COLOR, cutStyle, scoreStyle } from '../../core/svg/las
 import { serializeSvg } from '../../core/svg/serialize'
 import type { FlatGroup, FlatNode, PathStyle } from '../../core/svg/types'
 import { TERRAIN_CREDIT, decodeTerrarium, planTiles, sampleGrid } from '../../core/topo/terrain'
-import { type TopoFrame, type TopoMap, sampleHills } from '../../core/topo/topo'
+import type { TopoFrame, TopoMap } from '../../core/topo/topo'
 import { errorText, platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, Toggle } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { Stack3D, type Stackable } from '../layered-art/Stack3D'
+import { GRID, sampleData } from './data'
 import { useTopo, useTopoData } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
 const LASER_DPI = 96
 const PAGE = 2
 /** Points across the map that heights are read at. */
-const GRID = 240
 
 function mm(v: number): string {
   return String(+v.toFixed(2))
@@ -209,7 +209,7 @@ export function TopoMapTool(): ReactNode {
           </Button>
           <p className="m-0 text-[12px] leading-snug text-faint">
             Heights come from Terrain Tiles on AWS (open data, from SRTM and national surveys) over the internet, and are kept on this computer.{' '}
-            <button type="button" data-sample className="text-accent underline" onClick={() => held.set({ grid: sampleHills(GRID, Math.round((GRID * 3) / 4), 8000, 6000), key: 'sample', from: 'made-up sample hills' })}>
+            <button type="button" data-sample className="text-accent underline" onClick={() => held.set(sampleData())}>
               Try sample hills
             </button>
             .

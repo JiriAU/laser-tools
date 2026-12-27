@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { BoxKind, TuckEnds } from '../../core/dieline/dieline'
 import type { BedPreset } from '../../core/jig/layout'
-import type { FlatDoc } from '../../core/svg/types'
+import type { OpenedDrawing } from '../../app/drawing'
 
 export interface DielineSettings {
   kind: BoxKind
@@ -69,8 +69,8 @@ export const useDielines = create<DielineSettings & { patch(p: Partial<DielineSe
   )
 )
 
-/** The logo opened for the logo space, kept while the app is open. */
-export const useDielineLogo = create<{ logo: { name: string; doc: FlatDoc } | null; set(logo: { name: string; doc: FlatDoc } | null): void }>((set) => ({
+/** The logo opened for the logo space. The app does not keep it from one run to the next; a project does. */
+export const useDielineLogo = create<{ logo: OpenedDrawing | null; set(logo: OpenedDrawing | null): void }>((set) => ({
   logo: null,
   set: (logo) => set({ logo })
 }))

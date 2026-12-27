@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { LINE_ART_DEFAULTS, LINE_ART_STYLES, type LineArtLook, type LineArtStyle } from '../../core/lineart'
+import type { Source } from '../../app/toolProject'
 import { type Crop, WHOLE } from '../../core/raster/crop'
 import type { DitherKind } from '../../core/raster/dither'
 
@@ -119,6 +120,8 @@ export const usePhotoSettings = create<PhotoSettings & PhotoActions>()(
 export interface Photo {
   name: string
   bitmap: ImageBitmap
+  /** the file it was read from, or the sample */
+  source: Source
   /** a smaller copy, for the view the photo is cropped in */
   shown: string
 }

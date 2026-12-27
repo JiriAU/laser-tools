@@ -2,7 +2,7 @@ import { type ReactNode, Suspense, useEffect, useState } from 'react'
 import { AppMenu } from './AppMenu'
 import { useApp } from './appStore'
 import { AboutDialog, NoticeToast, SaveFirstDialog, SettingsDialog } from './dialogs'
-import { newProject, openProject, saveProject, startProjects, useProject } from './project'
+import { newProject, openProject, saveProject, startProjects, useOpenProject } from './project'
 import { type ToolDefinition, TOOLS } from './toolRegistry'
 import { ToolFinder } from './ToolFinder'
 import { ToolRail } from './ToolRail'
@@ -52,6 +52,7 @@ function usePreloadTools(): void {
         await idle()
         // a tool that cannot be read says so when it is opened
         await tool.component.preload().catch(() => undefined)
+        await tool.project.load().catch(() => undefined)
       }
     }, 1500)
     return () => {
@@ -96,10 +97,9 @@ function ToolLoading(): ReactNode {
   return <div data-tool-loading className="flex h-full items-center justify-center text-[12.5px] text-muted" />
 }
 
-/** The window's title says which project is open and whether it has changes. */
+/** The window's title says which project the tool on screen has open and whether it has changes. */
 function useWindowTitle(): void {
-  const name = useProject((s) => s.name)
-  const dirty = useProject((s) => s.dirty)
+  const { name, dirty } = useOpenProject()
   useEffect(() => {
     document.title = name ? `${dirty ? '● ' : ''}${name} – Laser Tools` : 'Laser Tools'
   }, [name, dirty])

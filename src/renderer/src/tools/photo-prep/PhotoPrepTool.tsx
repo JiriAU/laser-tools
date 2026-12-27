@@ -2,6 +2,7 @@ import { ArrowRight, Download, ImagePlus, RotateCcw, WandSparkles, X } from 'luc
 import { type DragEvent, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useApp } from '../../app/appStore'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import type { SourceFile } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import type { LineArt, LineArtSettings } from '../../core/lineart'
 import { cropToShape } from '../../core/raster/crop'
@@ -14,15 +15,14 @@ import type { FlatGroup } from '../../core/svg/types'
 import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, SliderNumber, Toggle } from '../../ui/controls'
 import { FlatPreview } from '../../ui/FlatPreview'
-import { readPicture } from '../../ui/photo'
 import { useArtwork } from '../tapered-tumbler/artwork'
 import { useSettings as useTumbler } from '../tapered-tumbler/store'
 import { CropView } from './CropView'
 import { DotsView } from './DotsView'
 import { LINE_ART_WORDS, LineArtControls } from './LineArtControls'
 import { type PhotoResult, findLevels, greys, marks, render, setSource } from './photoClient'
-import { samplePhoto } from './sample'
-import { PLAIN, SHAPES, usePhoto, usePhotoSettings } from './store'
+import { openPhoto, openSamplePhoto } from './photo'
+import { PLAIN, type Photo, SHAPES, usePhoto, usePhotoSettings } from './store'
 
 const PNG_FILTER = [{ name: 'PNG image', extensions: ['png'] }]
 const SVG_FILTER = [{ name: 'SVG', extensions: ['svg'] }]
@@ -40,8 +40,6 @@ const MOST_PIXELS = 40_000_000
 const LONGEST_SIDE = 16_000
 /** How wide an edge is taken to be when sharpening, in engraved lines. */
 const SHARPEN_RADIUS = 1.2
-/** Longest side of the copy the photo is cropped on. */
-const SHOWN_SIDE = 1400
 /** The file as it is, for looking at it without the tumbler's colours. */
 const PLAIN_COLOURS = { burned: '#111111', bare: '#ffffff' }
 
@@ -49,21 +47,6 @@ const DOT_CHOICES = [...DITHERS.map((d) => ({ value: d.value, label: d.label }))
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
-}
-
-/** A smaller copy of a photo on white, as a data URL, for the view it is cropped in. */
-function shownCopy(bitmap: ImageBitmap): string {
-  const k = Math.min(1, SHOWN_SIDE / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(bitmap.width * k))
-  canvas.height = Math.max(1, Math.round(bitmap.height * k))
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('The photo could not be shown.')
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.88)
 }
 
 /** Line art as a file, at the size it is engraved at. */
@@ -203,27 +186,27 @@ export function PhotoPrepTool(): ReactNode {
     // the size is part of what is asked for only for line art: the dots of a picture follow the photo that was given
   }, [given, tone, sharpen, dots, lineart, marksAsked, lineart ? widthMm : 0, lineart ? heightMm : 0])
 
-  const take = async (name: string, bitmap: ImageBitmap): Promise<void> => {
+  const take = (opened: Photo): void => {
     setResult(null)
     setArt(null)
-    setPhoto({ name, bitmap, shown: shownCopy(bitmap) }, cropToShape(bitmap.width / bitmap.height, held))
+    setPhoto(opened, cropToShape(opened.bitmap.width / opened.bitmap.height, held))
   }
-  const read = async (name: string, bytes: Uint8Array): Promise<void> => {
+  const read = async (file: SourceFile): Promise<void> => {
     setStatus(null)
     try {
-      await take(name.replace(/\.[^.]+$/, ''), await readPicture(bytes))
+      take(await openPhoto(file))
     } catch (e) {
       setStatus({ tone: 'bad', text: message(e) })
     }
   }
   const open = async (): Promise<void> => {
     const file = await platform.openFile({ title: 'Open a photo', filters: PICTURE_FILTER })
-    if (file) await read(file.name, file.bytes)
+    if (file) await read(file)
   }
   const sample = async (): Promise<void> => {
     setStatus(null)
     try {
-      await take('sample photo', await samplePhoto())
+      take(await openSamplePhoto())
     } catch (e) {
       setStatus({ tone: 'bad', text: message(e) })
     }
@@ -232,7 +215,7 @@ export function PhotoPrepTool(): ReactNode {
     e.preventDefault()
     setOver(false)
     const file = e.dataTransfer.files[0]
-    if (file) await read(file.name, new Uint8Array(await file.arrayBuffer()))
+    if (file) await read({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
   }
 
   const auto = async (): Promise<void> => {

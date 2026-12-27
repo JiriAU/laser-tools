@@ -22,7 +22,7 @@ The installed app looks for a newer version when it starts. When there is one, a
 
 ## The window
 
-Along the top is the menu bar, with the name of the open project in the middle. A dot in front of the name means it has changes that are not saved.
+Along the top is the menu bar, with the name of the project that is open in the tool on screen in the middle. A dot in front of the name means it has changes that are not saved.
 
 - **File**: New project (Ctrl+N), Open project (Ctrl+O), the projects opened or saved last, Save project (Ctrl+S), Save project as (Ctrl+Shift+S), Settings (Ctrl+,) and Exit.
 - **View**: show or hide the left panel (Ctrl+1) and the right panel (Ctrl+2), Open a tool (Ctrl+K), every tool by group, and Reset panel layout.
@@ -38,11 +38,15 @@ The tools are down the left, in groups: Tumbler, Artwork, Cut and build, and Wor
 
 ### Projects
 
-A project is one job, saved as a single `.etproj` file: the tumbler, the design, the rotary settings and the artwork files themselves, so it opens on its own even when the original artwork has moved. The file is readable JSON.
+A project is one job in one tool, saved as a single `.etproj` file. Every tool has projects of its own. New, Save and Save as in the File menu work on the tool that is on screen, and the name in the menu bar is that tool's project.
 
-Opening or starting a project asks first when the current one has changes. So does closing the window, once the project has a file. A project that was never saved to a file is not asked about when closing: as before, the app remembers its settings for the next start, but not its artwork.
+A project holds what you set in the tool and the files you opened in it, as they were: the artwork, a photo, a recording, a 3D model, the parts to nest, the streets or heights that were fetched for a map. So it opens on its own, even when the original file has moved or there is no internet. The file is readable JSON.
 
-Projects belong to the tumbler tool. While another tool is on screen the project stays open and is still watched for changes, so closing the window from there asks about it too; the project commands of the File menu wait until the tumbler tool is back.
+- **Open project works from any tool.** The file says which tool it belongs to, and the app shows that tool.
+- **Each tool keeps its own project open.** Going to another tool closes nothing: come back and the project is as you left it.
+- **Asked before work is lost.** Opening or starting a project asks first when that tool's work has changes. Closing the window asks about every tool whose project has a file and changes that are not in it yet. Work that was never saved to a file is not asked about when closing: as before, the app remembers each tool's settings for the next start, but not the files that were opened in it.
+- **What stays with the app.** The settings in File > Settings, which view or tab was showing, and the lists the tools share: saved materials, added fonts, saved tag designs and tumbler presets. A project names the material and the font it uses. For a material it also keeps the thickness and kerf, so the job cuts the same where the material is no longer in the list. A font has to be installed on the computer the project is opened on, or added again; the tool says so when it is not found.
+- **Tools that work from another tool.** A pattern made "for the tumbler" follows the tumbler set in the tumbler tool. Its project notes which tumbler that was and tells you when it is opened with another one set. Dividers made for the crate or the box of those tools are saved with the size that room had, as if it was typed in.
 
 ### Settings
 

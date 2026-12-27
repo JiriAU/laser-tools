@@ -3,8 +3,6 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { useAppUnits } from '../../app/units'
-import { makeBox } from '../../core/box/box'
-import { makeCrate } from '../../core/crate/crate'
 import { type CrateSheets, crateSheets, sheetsPreview } from '../../core/crate/sheets'
 import { type DividerOptions, type Dividers, type Spaces, assembleDividers, dividerCount, dividerPieces, makeDividers, wallSlotsFile } from '../../core/dividers/dividers'
 import { BED_PRESETS, type BedPreset } from '../../core/jig/layout'
@@ -14,9 +12,10 @@ import { IDENTITY } from '../../core/svg/transform'
 import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Readout, Segmented, Select, Stat } from '../../ui/controls'
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
-import { boxOptionsOf, useBoxMaker } from '../box-maker/store'
+import { useBoxMaker } from '../box-maker/store'
 import { Crate3D } from '../crate-maker/Crate3D'
-import { crateOptionsOf, useCrate } from '../crate-maker/store'
+import { useCrate } from '../crate-maker/store'
+import { type Room, roomOf } from './room'
 import { type RoomSource, sizedWidths, useDividers } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
@@ -32,8 +31,6 @@ const SOURCES: Record<RoomSource, { label: string; about: string }> = {
   crate: { label: 'Crate', about: 'The inside of the crate set up in the crate maker.' },
   box: { label: 'Box', about: 'The inside of the box set up in the box maker, or of one of its drawers.' }
 }
-
-type Room = { length: number; width: number; height: number; wall: number; what: string } | { error: string }
 
 function mm(v: number): string {
   return String(+v.toFixed(2))
@@ -106,24 +103,11 @@ export function DividerMakerTool(): ReactNode {
   const count = Math.max(1, Math.min(MOST, Math.round(s.count)))
 
   // the room: typed in, or the inside of what the crate or box maker is set up to make
-  const room: Room = useMemo(() => {
-    try {
-      if (s.source === 'crate') {
-        const crate = makeCrate(crateOptionsOf(crateState, materials))
-        return { ...crate.inside, wall: crate.thickness, what: 'the crate in the crate maker' }
-      }
-      if (s.source === 'box') {
-        if (boxState.kind === 'lantern') return { error: 'The box maker is set up for a lantern, which takes no dividers. Choose a box or drawers there.' }
-        const made = makeBox(boxOptionsOf(boxState, materials))
-        const t = made.thickness
-        if (made.drawer) return { length: made.drawer.length - 2 * t, width: made.drawer.width - 2 * t, height: made.drawer.height - t, wall: t, what: 'each drawer in the box maker' }
-        return { ...made.inside, wall: t, what: 'the box in the box maker' }
-      }
-      return { length: s.length, width: s.width, height: s.height, wall: s.wall, what: '' }
-    } catch (e) {
-      return { error: `${s.source === 'crate' ? 'The crate maker' : 'The box maker'} cannot make what it is set up for: ${e instanceof Error ? e.message : String(e)}` }
-    }
-  }, [s.source, s.length, s.width, s.height, s.wall, crateState, boxState, materials])
+  const room: Room = useMemo(
+    () => roomOf(s, crateState, boxState, materials),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.source, s.length, s.width, s.height, s.wall, crateState, boxState, materials]
+  )
   const roomSize = 'error' in room ? null : room
 
   const spaces = (equal: boolean, n: number, widths: number[], total: number): Spaces => (equal ? { equal: n } : { widths: sizedWidths(widths, n, total, thickness) })

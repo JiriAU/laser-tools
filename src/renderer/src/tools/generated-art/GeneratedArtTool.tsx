@@ -3,14 +3,11 @@ import { type DragEvent, type ReactNode, useMemo, useState } from 'react'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
 import { useAppUnits } from '../../app/units'
 import { knot } from '../../core/genart/knot'
-import { mandala, mandalaFromSeed, ownMotif } from '../../core/genart/mandala'
+import { mandala, mandalaFromSeed } from '../../core/genart/mandala'
 import { maze } from '../../core/genart/maze'
 import { type ArtDraft, type ArtFile, type ArtOutput, PAGE_MARGIN, artFile } from '../../core/genart/output'
 import { spiroCounts, spirograph } from '../../core/genart/spiro'
-import { regionOfArtwork } from '../../core/shape/region'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, ENGRAVE_COLOR, GUIDE_COLOR, SCORE_COLOR } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
 import { platform } from '../../platform'
@@ -18,6 +15,7 @@ import { Button, Field, Note, NumberInput, Segmented, Stat, Toggle } from '../..
 import { FlatPreview, LegendItem } from '../../ui/FlatPreview'
 import { useSettings as useTumbler } from '../tapered-tumbler/store'
 import { RingList } from './RingList'
+import { readMotif } from './motif'
 import { type ArtKind, OUTPUTS, useGeneratedArt, useMotif } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
@@ -119,10 +117,8 @@ export function GeneratedArtTool(): ReactNode {
   const takeMotif = (fileName: string, bytes: Uint8Array): void => {
     setStatus(null)
     try {
-      const doc = flattenSvg(parseSvg(new TextDecoder().decode(bytes).replace(/^\uFEFF/, '')))
-      const shape = ownMotif(regionOfArtwork(doc.root))
-      if (shape.length === 0) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-      motif.set(fileName.replace(/\.[^.]+$/, ''), shape)
+      const file = { name: fileName, bytes }
+      motif.open(file, readMotif(file))
       // a ring that shows it, if none does yet
       if (!s.rings.some((r) => r.shape === 'own')) s.patch({ kind: 'mandala', rings: [...s.rings, { shape: 'own', count: 8, at: 0.5, length: 0.3, width: 1, turn: 0.5, tilt: 0, mirror: false }] })
       else s.patch({ kind: 'mandala' })

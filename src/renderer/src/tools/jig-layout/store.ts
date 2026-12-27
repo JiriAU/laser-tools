@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { SourceFile } from '../../app/toolProject'
 import type { BedPreset, ItemShape } from '../../core/jig/layout'
 
 export interface JigSettings {
@@ -51,11 +52,24 @@ export const useJig = create<JigSettings & { patch(p: Partial<JigSettings>): voi
   )
 )
 
-type Outline = Extract<ItemShape, { kind: 'outline' }>
+export type Outline = Extract<ItemShape, { kind: 'outline' }>
 
-/** The drawn outline that was opened. Not saved: it is opened again from its file when needed. */
-export const useJigOutline = create<{ name: string | null; outline: Outline | null; set(name: string | null, outline: Outline | null): void }>((set) => ({
+/** The drawn outline that was opened. The app does not keep it from one run to the next; a project does. */
+export const useJigOutline = create<{
+  name: string | null
+  /** the outline at the size it is used at */
+  outline: Outline | null
+  /** the file as it was opened, which a project carries */
+  source: SourceFile | null
+  open(source: SourceFile, outline: Outline): void
+  /** the same outline at another size */
+  resize(outline: Outline): void
+  clear(): void
+}>((set) => ({
   name: null,
   outline: null,
-  set: (name, outline) => set({ name, outline })
+  source: null,
+  open: (source, outline) => set({ name: source.name, outline, source }),
+  resize: (outline) => set({ outline }),
+  clear: () => set({ name: null, outline: null, source: null })
 }))

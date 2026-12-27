@@ -2,6 +2,7 @@ import { Download, FolderOpen, Play, Square } from 'lucide-react'
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useChosenFont } from '../../app/fonts'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import type { SourceFile } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { encodeQr } from '../../core/qr/encode'
 import { squareSize } from '../../core/qr/outline'
@@ -20,7 +21,7 @@ import { FontPicker } from '../../ui/FontPicker'
 import { useSettings as useTumbler } from '../tapered-tumbler/store'
 import { Player, readAudio } from './audio'
 import { ClipStrip } from './ClipStrip'
-import { useRecording, useSoundWave } from './store'
+import { SAMPLE_NAME, recordingName, useRecording, useSoundWave } from './store'
 
 /** xTool Studio reads SVG user units as 96 per inch. */
 const LASER_DPI = 96
@@ -82,6 +83,11 @@ export function SoundWaveTool(): ReactNode {
   const chosen = useChosenFont(s.caption.trim() ? s.fontId : '')
 
   useEffect(() => () => player.current?.close(), [])
+  // another recording, also one that came with a project, ends what is playing
+  useEffect(() => {
+    player.current?.stop()
+    setPlayhead(null)
+  }, [rec.clip])
   // the playing position, drawn while the sound plays
   useEffect(() => {
     if (playhead === null) return
@@ -121,13 +127,13 @@ export function SoundWaveTool(): ReactNode {
   const ok = built && !('error' in built) ? built : null
   const error = built && 'error' in built ? built.error : null
 
-  const take = async (name: string, bytes: Uint8Array): Promise<void> => {
+  const take = async (file: SourceFile): Promise<void> => {
     setStatus(null)
     setReading(true)
     try {
-      const read = await readAudio(bytes)
+      const read = await readAudio(file.bytes)
       stop()
-      rec.set(name.replace(/\.[^.]+$/, ''), read)
+      rec.set(recordingName(file), read, file)
     } catch (e) {
       setStatus({ tone: 'bad', text: message(e) })
     } finally {
@@ -137,7 +143,7 @@ export function SoundWaveTool(): ReactNode {
   const open = async (): Promise<void> => {
     try {
       const file = await platform.openFile({ title: 'Open a recording', filters: AUDIO_FILTER })
-      if (file) await take(file.name, file.bytes)
+      if (file) await take(file)
     } catch (e) {
       setStatus({ tone: 'bad', text: message(e) })
     }
@@ -145,13 +151,13 @@ export function SoundWaveTool(): ReactNode {
   const sample = (): void => {
     stop()
     setStatus(null)
-    rec.set('Sample', sampleClip())
+    rec.set(SAMPLE_NAME, sampleClip(), 'sample')
   }
   const onDrop = async (e: DragEvent): Promise<void> => {
     e.preventDefault()
     setOver(false)
     const file = e.dataTransfer.files[0]
-    if (file) await take(file.name, new Uint8Array(await file.arrayBuffer()))
+    if (file) await take({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
   }
 
   const stop = (): void => {

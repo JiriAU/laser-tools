@@ -3,13 +3,13 @@ import type { InlayJob } from '../../background/jobs'
 import { Download } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useMaterials } from '../../app/materials'
+import { readDrawing } from '../../app/drawing'
 import { PanelSection, PanelToggle, ToolPanel } from '../../app/Panels'
+import { type SourceFile, fileOf } from '../../app/toolProject'
 import { useAppUnits } from '../../app/units'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { INLAY_THIN_COLOR, type Inlay, type InlayFiles, MAX_COLOURS, backgroundColour, visibleColours } from '../../core/shape/inlay'
-import { flattenSvg } from '../../core/svg/flatten'
 import { CUT_COLOR, ENGRAVE_COLOR, GUIDE_COLOR, SCORE_COLOR } from '../../core/svg/laser'
-import { parseSvg } from '../../core/svg/parse'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
 import type { FlatGroup, Rect } from '../../core/svg/types'
@@ -100,10 +100,8 @@ export function InlayMakerTool(): ReactNode {
   const built: Built | { error: string } | null = problem ? { error: problem } : worked.error ? { error: worked.error } : worked.value
   const ok = built && !('error' in built) ? built : null
 
-  const load = (name: string, text: string): void => {
-    const doc = flattenSvg(parseSvg(text.replace(/^\uFEFF/, '')))
-    if (!placeArtwork(doc, null)) throw new Error('Nothing is drawn in that file. Text has to be converted to outlines first.')
-    art.open(name, doc)
+  const load = (file: SourceFile): void => {
+    art.open(file, readDrawing(file))
     setView('whole')
   }
 
@@ -111,7 +109,7 @@ export function InlayMakerTool(): ReactNode {
     setMessage(null)
     try {
       const file = await platform.openFile({ title: 'Open a design', filters: SVG_FILTER })
-      if (file) load(file.name, new TextDecoder().decode(file.bytes))
+      if (file) load(file)
     } catch (e) {
       setMessage({ tone: 'bad', text: e instanceof Error ? e.message : String(e) })
     }
@@ -198,7 +196,7 @@ export function InlayMakerTool(): ReactNode {
             <button
               type="button"
               data-sample
-              onClick={() => load('sample-medallion.svg', SAMPLE)}
+              onClick={() => load(fileOf('sample-medallion.svg', SAMPLE))}
               className="self-start text-[12px] text-accent underline-offset-2 hover:underline"
             >
               or try it with a sample medallion
