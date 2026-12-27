@@ -7,6 +7,7 @@ export type { ToolDefinition, ToolGroup } from './tool'
 export const TOOL_GROUPS: ToolGroup[] = [
   { id: 'tumbler', name: 'Tumbler' },
   { id: 'artwork', name: 'Artwork' },
+  { id: 'maps', name: 'Maps' },
   { id: 'cut', name: 'Cut and build' },
   { id: 'workshop', name: 'Workshop' }
 ]
@@ -78,8 +79,18 @@ export const TOOLS: ToolDefinition[] = [
     project: lazyProject(() => import('../tools/sound-wave/project'), 'soundWaveProject')
   },
   {
+    id: 'topo-map',
+    group: 'maps',
+    name: 'Topographic map',
+    short: 'Topo map',
+    description: 'The landscape of a place as contour layers to cut and stack, from open elevation data, with the stack in 3D before cutting.',
+    icon: Mountain,
+    component: toolPart(() => import('../tools/topo-map/TopoMapTool'), 'TopoMapTool'),
+    project: lazyProject(() => import('../tools/topo-map/project'), 'topoProject')
+  },
+  {
     id: 'star-map',
-    group: 'artwork',
+    group: 'maps',
     name: 'Star map',
     short: 'Stars',
     description: 'The night sky over a place at a date and time, as a round chart with constellation lines and lines of text, to engrave.',
@@ -89,7 +100,7 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     id: 'street-map',
-    group: 'artwork',
+    group: 'maps',
     name: 'Street map',
     short: 'Streets',
     description: 'The streets of a place from OpenStreetMap, main roads wider, in a circle, heart or an outline of your own, for coasters, frames and tumblers.',
@@ -266,16 +277,6 @@ export const TOOLS: ToolDefinition[] = [
     icon: Baby,
     component: toolPart(() => import('../tools/name-puzzle/NamePuzzleTool'), 'NamePuzzleTool'),
     project: lazyProject(() => import('../tools/name-puzzle/project'), 'namePuzzleProject')
-  },
-  {
-    id: 'topo-map',
-    group: 'cut',
-    name: 'Topographic map',
-    short: 'Topo map',
-    description: 'The landscape of a place as contour layers to cut and stack, from open elevation data, with the stack in 3D before cutting.',
-    icon: Mountain,
-    component: toolPart(() => import('../tools/topo-map/TopoMapTool'), 'TopoMapTool'),
-    project: lazyProject(() => import('../tools/topo-map/project'), 'topoProject')
   },
   {
     id: 'ornament-maker',

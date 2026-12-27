@@ -30,7 +30,7 @@ Along the top is the menu bar, with the name of the project that is open in the 
 
 ### The tool bar
 
-The tools are down the left, in groups: Tumbler, Artwork, Cut and build, and Workshop. Click a group's heading to fold it away; it stays folded the next time. When the bar holds more than fits, it fades at the end that has more, with an arrow to scroll by.
+The tools are down the left, in groups: Tumbler, Artwork, Maps, Cut and build, and Workshop. Click a group's heading to fold it away; it stays folded the next time. When the bar holds more than fits, it fades at the end that has more, with an arrow to scroll by.
 
 - **Ctrl+K** opens a tool by typing: a few letters of its name or of what it does, then Enter.
 - **Right-click a tool** to pin it to the top of the bar, or to hide it from the bar.
@@ -459,16 +459,6 @@ A child's name as chunky letter pieces that drop into a board, with a base glued
 - **Checks**: the tool warns about letters thinner than 4 mm in places, letters cut in two by their neighbour, and a board that does not fit the bed.
 - **Files**: "Emma board.svg" (the pocket cut first, the outline last), "Emma letters.svg" and "Emma base.svg" (with the letters engraved to match them to, if wanted). Glue the board on the base with the middles of letters such as O and A in their places.
 
-## Topographic map
-
-The landscape of a place as contour layers to cut and stack: each layer is the land above a height, the lowest a full base.
-
-- **The place**: pick a town or give a latitude and longitude, and how much land the map shows across. "Fetch the heights" fetches elevation tiles over the internet from Terrain Tiles on AWS, open data gathered from SRTM, GMTED2010 and national surveys; the tiles are kept on the computer. "Try sample hills" works offline.
-- **Size and layers**: a rectangle or a circle, its size, and the number of layers (the base included). The layers are spread evenly between the area's lowest and highest ground, or between heights you give. Smoothing calms small bumps, and islands and lakes smaller than a set area are left out.
-- **What it says**: the heights, the metres each layer stands for, the scale, and how many times steeper the stack is than the land at that scale (each layer's height is the material thickness, so thick sheets and many layers make steep hills).
-- **Files**: one SVG a layer, "topo layer 01 of 10.svg" up, with the outline of the layer above scored on it to glue by, and the layer's number scored where the next layer hides it. The 3D view shows the stack before cutting.
-- **Credit**: the elevation sources ask for credit (such as "data courtesy of the U.S. Geological Survey"); every file carries it.
-
 ## Cross-slot ornaments
 
 A shape cut twice, each with a half slot down its middle, that slot together at right angles into a 3D ornament.
@@ -506,6 +496,16 @@ A recording as a waveform to engrave or cut out: a voice message, a song, a baby
 - **Text and QR code**: a line of text under the waveform in a font you pick, and a QR code beside it, under it, or in the middle of a ring (made smaller when it does not fit). Put the recording online first and paste its link; the code only points to it. Try the code with a phone before engraving.
 
 The saved SVG holds black shapes to engrave and, when cut out, one red line. Text and code stay engraved, so they can be moved apart from a cut piece in xTool Studio.
+
+## Topographic map
+
+The landscape of a place as contour layers to cut and stack: each layer is the land above a height, the lowest a full base.
+
+- **The place**: pick a town or give a latitude and longitude, and how much land the map shows across. "Fetch the heights" fetches elevation tiles over the internet from Terrain Tiles on AWS, open data gathered from SRTM, GMTED2010 and national surveys; the tiles are kept on the computer. "Try sample hills" works offline.
+- **Size and layers**: a rectangle or a circle, its size, and the number of layers (the base included). The layers are spread evenly between the area's lowest and highest ground, or between heights you give. Smoothing calms small bumps, and islands and lakes smaller than a set area are left out.
+- **What it says**: the heights, the metres each layer stands for, the scale, and how many times steeper the stack is than the land at that scale (each layer's height is the material thickness, so thick sheets and many layers make steep hills).
+- **Files**: one SVG a layer, "topo layer 01 of 10.svg" up, with the outline of the layer above scored on it to glue by, and the layer's number scored where the next layer hides it. The 3D view shows the stack before cutting.
+- **Credit**: the elevation sources ask for credit (such as "data courtesy of the U.S. Geological Survey"); every file carries it.
 
 ## Star map
 

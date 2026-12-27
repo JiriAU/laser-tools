@@ -818,7 +818,7 @@ try {
   })()`)
   check(
     'tool bar: groups fold, Ctrl+K opens a tool by name, tools are pinned and hidden and come back in Settings',
-    bar === 'tumbler,artwork,cut,workshop | true | true | Open a tool | star-map | star-map:false | pinned,puzzle-maker | true | true:true | true:true',
+    bar === 'tumbler,artwork,maps,cut,workshop | true | true | Open a tool | star-map | star-map:false | pinned,puzzle-maker | true | true:true | true:true',
     bar
   )
 
