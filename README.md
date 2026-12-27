@@ -503,6 +503,7 @@ The three map tools (Topographic map, Star map and Street map) each have a searc
 
 - Search sends what you typed to the Photon search server that komoot runs on OpenStreetMap data, and only when Search or Enter is pressed, never while typing. Its operators allow occasional searches and do not promise that it is there; when it cannot be reached, pick a town from the list or give a latitude and longitude.
 - Each answer is kept on the computer for a month, so the same search is not sent twice.
+- For an address typed with its house number, the address itself is listed first, before the shops and offices the server knows at it.
 - A place that was found has a name, which can be changed. It goes into the names and titles of the files, and on the star map into the line for the place.
 - The star map also needs the time zone of the place. A country with one time zone gives it; elsewhere the zone of the nearest town the app knows is taken, and the tool asks you to check it.
 

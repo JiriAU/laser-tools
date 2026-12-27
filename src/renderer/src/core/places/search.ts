@@ -29,8 +29,17 @@ const NUMBER_FIRST = new Set(['AU', 'NZ', 'US', 'CA', 'GB', 'IE', 'FR', 'LU', 'I
 
 const word = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
-/** The answer of a Photon server as places, the best match first. Throws a readable message on anything else. */
-export function parsePlaces(text: string): FoundPlace[] {
+/** Whether what was typed starts with a house number, as an address does where the number comes first: "12 High Street", "8-12 High St", "4a Mill Lane". */
+const startsWithNumber = (asked: string): boolean => /^\s*\d+[a-z]?(\s*[-/]\s*\d+[a-z]?)?[\s,]+\S/i.test(asked)
+
+/**
+ * The answer of a Photon server as places, the best match first. Throws a readable message on anything else.
+ *
+ * `asked` is what was searched for. The server lists the shops and offices at an address before
+ * the address itself; when a house number was typed, it is the address that was meant, so plain
+ * addresses then go before places that have a name of their own.
+ */
+export function parsePlaces(text: string, asked = ''): FoundPlace[] {
   let json: { features?: unknown }
   try {
     json = JSON.parse(text) as { features?: unknown }
@@ -39,6 +48,7 @@ export function parsePlaces(text: string): FoundPlace[] {
   }
   if (!json || !Array.isArray(json.features)) throw new Error('The search server gave an answer that could not be read.')
   const places: FoundPlace[] = []
+  const plain: FoundPlace[] = []
   const seen = new Set<string>()
   for (const f of json.features as { geometry?: { type?: unknown; coordinates?: unknown }; properties?: Record<string, unknown> }[]) {
     const at = f?.geometry?.type === 'Point' && Array.isArray(f.geometry.coordinates) ? (f.geometry.coordinates as unknown[]) : null
@@ -67,9 +77,11 @@ export function parsePlaces(text: string): FoundPlace[] {
     const key = `${name}|${where}`
     if (seen.has(key)) continue
     seen.add(key)
-    places.push({ name, short, where, lat, lon, country })
+    const place = { name, short, where, lat, lon, country }
+    if (own === '' && address !== '' && number !== '') plain.push(place)
+    places.push(place)
   }
-  return places
+  return startsWithNumber(asked) && plain.length > 0 ? [...plain, ...places.filter((place) => !plain.includes(place))] : places
 }
 
 /**

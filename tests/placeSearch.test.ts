@@ -80,6 +80,22 @@ describe('places found', () => {
     expect(places.map((p) => p.name)).toEqual(['Katoomba'])
   })
 
+  it('puts the address before the shops at it, when a house number was typed', () => {
+    // as the server answers for "12 Katoomba Street, Katoomba NSW": the shops in the building first
+    const shops = answer(
+      feature(150.312, -33.7129, { name: 'Gazi Pizza & Pide', type: 'house', housenumber: '8-12', street: 'Katoomba Street', city: 'Katoomba', state: 'New South Wales', country: 'Australia', countrycode: 'AU' }),
+      feature(150.312, -33.7128, { name: 'Savoy Cafe', type: 'house', housenumber: '8-12', street: 'Katoomba Street', city: 'Katoomba', state: 'New South Wales', country: 'Australia', countrycode: 'AU' }),
+      feature(150.3121, -33.7128, { type: 'house', housenumber: '8-12', street: 'Katoomba Street', city: 'Katoomba', state: 'New South Wales', country: 'Australia', countrycode: 'AU' })
+    )
+    expect(parsePlaces(shops, '12 Katoomba Street, Katoomba NSW').map((p) => p.name)).toEqual(['8-12 Katoomba Street, Katoomba', 'Gazi Pizza & Pide, Katoomba', 'Savoy Cafe, Katoomba'])
+    expect(parsePlaces(shops, ' 8-12 Katoomba St')[0].name).toBe('8-12 Katoomba Street, Katoomba')
+    // a name was typed: the order is the server's
+    expect(parsePlaces(shops, 'pizza Katoomba Street')[0].name).toBe('Gazi Pizza & Pide, Katoomba')
+    expect(parsePlaces(shops)[0].name).toBe('Gazi Pizza & Pide, Katoomba')
+    // numbers that are no house number: a year, a route
+    expect(parsePlaces(shops, '2000')[0].name).toBe('Gazi Pizza & Pide, Katoomba')
+  })
+
   it('finds nothing in an answer with no places, and says so plainly for anything else', () => {
     expect(parsePlaces(answer())).toEqual([])
     expect(() => parsePlaces('<html>busy</html>')).toThrow(/could not be read/)

@@ -32,7 +32,7 @@ export function PlaceSearch(props: {
     }
     setFound({ kind: 'busy' })
     try {
-      const places = parsePlaces(new TextDecoder().decode(await platform.fetchMap({ kind: 'address', text: asked })))
+      const places = parsePlaces(new TextDecoder().decode(await platform.fetchMap({ kind: 'address', text: asked })), asked)
       setFound({ kind: 'places', asked, places, picked: 0 })
       if (places.length > 0) props.onFound(places[0])
     } catch (e) {
