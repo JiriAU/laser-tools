@@ -1,4 +1,5 @@
-// Draws the app icon (a tapered tumbler on an orange tile) and writes it as a PNG.
+// Draws the app icon and writes it as a PNG: the head of a laser, its beam, and the spark where
+// the beam lands on a sheet, on an orange tile. It stands for every tool, whatever is made with it.
 // Run with: node scripts/make-icon.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,41 +11,59 @@ const SS = 4 // samples per pixel along each axis
 
 const ORANGE = [255, 138, 61]
 const DARK = [27, 20, 14]
-const STEEL = [226, 230, 235]
+const LIGHT = [255, 247, 238]
 
-function inRoundedSquare(x, y, inset, radius) {
-  const lo = inset
-  const hi = SIZE - inset
-  if (x < lo || x > hi || y < lo || y > hi) return false
-  const cx = Math.min(Math.max(x, lo + radius), hi - radius)
-  const cy = Math.min(Math.max(y, lo + radius), hi - radius)
+const MIDDLE = SIZE / 2
+
+function inRoundedRect(x, y, left, top, right, bottom, radius) {
+  if (x < left || x > right || y < top || y > bottom) return false
+  const cx = Math.min(Math.max(x, left + radius), right - radius)
+  const cy = Math.min(Math.max(y, top + radius), bottom - radius)
   return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2
 }
 
-// Tumbler: wide at the rim, narrow at the base.
-const TOP = 108
-const BOTTOM = 412
-const HALF_TOP = 118
-const HALF_BOTTOM = 84
-function halfWidth(y) {
-  return HALF_TOP + ((HALF_BOTTOM - HALF_TOP) * (y - TOP)) / (BOTTOM - TOP)
+// The head: a body with a slot in it, and a nozzle that narrows towards the work.
+const NOZZLE_TOP = 170
+const NOZZLE_TIP = 236
+function inHead(x, y) {
+  if (inRoundedRect(x, y, 170, 62, 342, 178, 26)) return true
+  if (y < NOZZLE_TOP || y > NOZZLE_TIP) return false
+  return Math.abs(x - MIDDLE) <= 58 - (36 * (y - NOZZLE_TOP)) / (NOZZLE_TIP - NOZZLE_TOP)
 }
-function inTumbler(x, y) {
-  if (y < TOP || y > BOTTOM) return false
-  return Math.abs(x - SIZE / 2) <= halfWidth(y)
+function inSlot(x, y) {
+  return inRoundedRect(x, y, 196, 104, 316, 124, 10)
 }
-// The engraving: a ring and a dot, drawn narrower lower down like everything on a taper.
-function inMark(x, y) {
-  const cy = 250
-  const dx = (x - SIZE / 2) / (halfWidth(y) / halfWidth(cy))
-  const d = Math.hypot(dx, y - cy)
-  return (d > 44 && d < 60) || d < 20
+
+// The sheet under it, and the point on it where the beam lands.
+const SPOT_Y = 352
+function inSheet(x, y) {
+  return inRoundedRect(x, y, 78, 318, 434, 440, 30)
+}
+function inBeam(x, y) {
+  return y >= NOZZLE_TIP - 2 && y <= SPOT_Y && Math.abs(x - MIDDLE) <= 10
+}
+// The spark: a dot with eight rays around it, each ending in a point. None of them lies along the beam.
+const RAYS = 8
+const RAY_FROM = 30
+const RAY_TO = 78
+function inSpark(x, y) {
+  const d = Math.hypot(x - MIDDLE, y - SPOT_Y)
+  if (d <= 26) return true
+  if (d < RAY_FROM || d > RAY_TO) return false
+  const angle = Math.atan2(y - SPOT_Y, x - MIDDLE)
+  for (let i = 0; i < RAYS; i++) {
+    const along = Math.PI / RAYS + (i * 2 * Math.PI) / RAYS
+    const off = angle - along
+    if (Math.cos(off) > 0 && Math.abs(d * Math.sin(off)) <= 11 * (1 - (d - RAY_FROM) / (RAY_TO - RAY_FROM)) + 1.5) return true
+  }
+  return false
 }
 
 function colourAt(x, y) {
-  if (!inRoundedSquare(x, y, 16, 104)) return null
-  if (inTumbler(x, y)) return inMark(x, y) ? STEEL : DARK
-  return ORANGE
+  if (!inRoundedRect(x, y, 16, 16, SIZE - 16, SIZE - 16, 104)) return null
+  if (inHead(x, y)) return inSlot(x, y) ? ORANGE : DARK
+  if (inBeam(x, y) || inSpark(x, y)) return LIGHT
+  return inSheet(x, y) ? DARK : ORANGE
 }
 
 const raw = Buffer.alloc(SIZE * (SIZE * 4 + 1))
