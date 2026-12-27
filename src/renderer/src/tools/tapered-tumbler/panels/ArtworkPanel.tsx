@@ -80,6 +80,7 @@ export function ArtworkPanel(): ReactNode {
                   : `${artwork.stats.paths} path${artwork.stats.paths === 1 ? '' : 's'}` +
                     (artwork.stats.images > 0 ? `, ${artwork.stats.images} image${artwork.stats.images === 1 ? '' : 's'}` : '') +
                     `, ${segments} curve segments after distortion`}
+              {artwork.repair && ' · with the quick fix of the artwork check'}
               {rasterBusy && ' · warping image…'}
             </p>
             <Button small onClick={() => void open()}>

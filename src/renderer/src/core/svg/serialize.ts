@@ -1,8 +1,8 @@
 import { mapSubpath } from '../bezier/cubic'
 import type { Bounds } from '../geometry/mappings/types'
 import { toPathData, formatNumber } from './pathData'
-import { type Matrix, applyMatrix, meanScale, multiply, scale } from './transform'
-import type { FlatGroup, FlatNode } from './types'
+import { type Matrix, IDENTITY, applyMatrix, meanScale, multiply, scale } from './transform'
+import type { FlatDoc, FlatGroup, FlatNode } from './types'
 import { MM_PER_INCH } from './units'
 
 /** Which way the rim of the tumbler points on the laser canvas. */
@@ -160,4 +160,19 @@ export function serializeSvg(group: FlatGroup, opts: SerializeOptions): string {
   const title = opts.title ? `\n  <title>${esc(opts.title)}</title>` : ''
   const body = serializeGroupContent(group, m, opts)
   return `${head}${title}\n${body}\n</svg>\n`
+}
+
+/**
+ * A drawing written out in its own coordinates, so that reading the file (flattenSvg) gives the
+ * same drawing on the same page. For a drawing the app has changed and has to keep: the file it
+ * was opened from no longer says what it is.
+ */
+export function serializeDoc(doc: FlatDoc): string {
+  const { x, y, width, height } = doc.artboard
+  // a millionth of the page is finer than anything that is made of the drawing
+  const decimals = Math.min(8, Math.max(2, Math.ceil(6 - Math.log10(Math.max(width, height, 1e-6)))))
+  const n = (v: number): string => formatNumber(v, decimals)
+  const size = doc.physicalMm ? ` width="${formatNumber(doc.physicalMm.width, 4)}mm" height="${formatNumber(doc.physicalMm.height, 4)}mm"` : ''
+  const body = serializeGroupContent(doc.root, IDENTITY, { decimals })
+  return `<svg xmlns="http://www.w3.org/2000/svg"${size} viewBox="${n(x)} ${n(y)} ${n(width)} ${n(height)}">\n${body}\n</svg>\n`
 }

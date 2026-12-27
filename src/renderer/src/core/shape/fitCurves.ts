@@ -5,7 +5,7 @@
  * between them are fitted with curves (Schneider's method, from Graphics Gems).
  */
 
-import { type CubicPts, type Pt, type Seg, type Subpath, evalCubic, lineSeg } from '../bezier/cubic'
+import { type CubicPts, type Pt, type Seg, type Subpath, evalCubic, lerp, lineSeg } from '../bezier/cubic'
 import type { Region, Ring } from './region'
 
 /** How far a fitted curve may stray from the points it replaces, in millimetres. */
@@ -94,20 +94,26 @@ function toSide2(p: Pt, a: Pt, b: Pt): number {
  * Points must be met within the tolerance; half-way between two points the
  * curve is checked against the side joining them, so it cannot bulge unseen.
  */
-function worst(d: Pt[], first: number, last: number, bez: CubicPts, u: number[], tol: number): number {
+function worst(d: Pt[], first: number, last: number, bez: CubicPts, u: number[], tol: number, exact: boolean): number {
   const tol2 = tol * tol
-  const side2 = (tol + SIDE_SLACK) * (tol + SIDE_SLACK)
+  // An outline that is the shape itself, and not a curve cut into sides, is given no slack, and is looked at in more places along a side.
+  const side2 = exact ? tol2 : (tol + SIDE_SLACK) * (tol + SIDE_SLACK)
+  const cuts = exact ? EXACT_CUTS : HALF
   let error = 0
   for (let i = first + 1; i < last; i++) {
     const v = sub(evalCubic(bez, u[i - first]), d[i])
     error = Math.max(error, dot(v, v) / tol2)
   }
   for (let i = first; i < last; i++) {
-    const mid = evalCubic(bez, (u[i - first] + u[i + 1 - first]) / 2)
-    error = Math.max(error, toSide2(mid, d[i], d[i + 1]) / side2)
+    const from = u[i - first]
+    const to = u[i + 1 - first]
+    for (const cut of cuts) error = Math.max(error, toSide2(evalCubic(bez, from + (to - from) * cut), d[i], d[i + 1]) / side2)
   }
   return error
 }
+
+const HALF = [0.5]
+const EXACT_CUTS = [0.2, 0.4, 0.6, 0.8]
 
 /** One Newton step that moves each point's parameter to the nearest place on the curve. */
 function reparameterize(d: Pt[], first: number, u: number[], bez: CubicPts): number[] {
@@ -125,15 +131,18 @@ function reparameterize(d: Pt[], first: number, u: number[], bez: CubicPts): num
   })
 }
 
-function fit(d: Pt[], first: number, last: number, t1: Pt, t2: Pt, tol: number, out: CubicPts[]): void {
+function fit(d: Pt[], first: number, last: number, t1: Pt, t2: Pt, tol: number, out: CubicPts[], exact = false): void {
   if (last - first === 1) {
     const k = len(sub(d[last], d[first])) / 3
-    out.push([d[first], add(d[first], mul(t1, k)), add(d[last], mul(t2, k)), d[last]])
+    const bez: CubicPts = [d[first], add(d[first], mul(t1, k)), add(d[last], mul(t2, k)), d[last]]
+    // one side, bent to leave and arrive the way its neighbours run: where that strays too far from it, the side as it is
+    if (exact && worst(d, first, last, bez, [0, 1], tol, true) >= 1) out.push([d[first], lerp(d[first], d[last], 1 / 3), lerp(d[first], d[last], 2 / 3), d[last]])
+    else out.push(bez)
     return
   }
   let u = chordParams(d, first, last)
   let bez = generate(d, first, last, u, t1, t2)
-  let w = worst(d, first, last, bez, u, tol)
+  let w = worst(d, first, last, bez, u, tol, exact)
   if (w < 1) {
     out.push(bez)
     return
@@ -142,7 +151,7 @@ function fit(d: Pt[], first: number, last: number, t1: Pt, t2: Pt, tol: number, 
     for (let i = 0; i < 4; i++) {
       u = reparameterize(d, first, u, bez)
       bez = generate(d, first, last, u, t1, t2)
-      w = worst(d, first, last, bez, u, tol)
+      w = worst(d, first, last, bez, u, tol, exact)
       if (w < 1) {
         out.push(bez)
         return
@@ -154,16 +163,22 @@ function fit(d: Pt[], first: number, last: number, t1: Pt, t2: Pt, tol: number, 
   let c = first + 1
   while (c < last - 1 && u[c - first] < 0.5) c++
   const tc = unit(sub(d[c - 1], d[c + 1]))
-  fit(d, first, c, t1, tc, tol, out)
-  fit(d, c, last, mul(tc, -1), t2, tol, out)
+  fit(d, first, c, t1, tc, tol, out, exact)
+  fit(d, c, last, mul(tc, -1), t2, tol, out, exact)
 }
 
 function toSeg(c: CubicPts): Seg {
   return { c1: c[1], c2: c[2], p: c[3] }
 }
 
-/** A closed ring as a closed path of curves and straight lines that stays within the tolerance of it. */
-export function fitRing(ring: Ring, tolerance = FIT_TOLERANCE): Subpath {
+/**
+ * A closed ring as a closed path of curves and straight lines that stays within the tolerance of it.
+ *
+ * A ring is taken for a smooth outline cut into sides, which the curves may round off a little
+ * more than the tolerance says. `exact` is for a ring that is the shape itself: the curves then
+ * keep to its sides, at the price of a few more of them.
+ */
+export function fitRing(ring: Ring, tolerance = FIT_TOLERANCE, exact = false): Subpath {
   const pts = ring.filter((p, i) => {
     const q = ring[(i + ring.length - 1) % ring.length]
     return ring.length < 2 || Math.hypot(p.x - q.x, p.y - q.y) > 1e-9
@@ -184,7 +199,7 @@ export function fitRing(ring: Ring, tolerance = FIT_TOLERANCE): Subpath {
   const straight = side.map((l, i) => {
     const next = (i + 1) % n
     if (corner[i] && corner[next]) return true
-    return (Math.max(corner[i] ? 0 : bend[i], corner[next] ? 0 : bend[next]) * l * l) / 8 > STRAIGHT_BOW
+    return (Math.max(corner[i] ? 0 : bend[i], corner[next] ? 0 : bend[next]) * l * l) / 8 > (exact ? Math.min(tolerance, STRAIGHT_BOW) : STRAIGHT_BOW)
   })
   // a run of curve ends at every corner and at both ends of every straight side
   const stops: number[] = []
@@ -194,7 +209,7 @@ export function fitRing(ring: Ring, tolerance = FIT_TOLERANCE): Subpath {
   if (stops.length === 0) {
     // smooth all the way round: one run that ends where it starts, heading the same way at both ends
     const t = unit(sub(pts[1], pts[n - 1]))
-    fit([...pts, pts[0]], 0, n, t, mul(t, -1), tolerance, cubics)
+    fit([...pts, pts[0]], 0, n, t, mul(t, -1), tolerance, cubics, exact)
     return { start: { ...pts[0] }, segs: cubics.map(toSeg), closed: true }
   }
   const segs: Seg[] = []
@@ -214,7 +229,7 @@ export function fitRing(ring: Ring, tolerance = FIT_TOLERANCE): Subpath {
     const t1 = corner[from] ? dir[from] : dir[(from + n - 1) % n]
     const t2 = mul(corner[to] ? dir[(to + n - 1) % n] : dir[to], -1)
     cubics.length = 0
-    fit(run, 0, run.length - 1, t1, t2, tolerance, cubics)
+    fit(run, 0, run.length - 1, t1, t2, tolerance, cubics, exact)
     for (const c of cubics) segs.push(toSeg(c))
   }
   // closing the path draws a last straight side by itself
@@ -235,7 +250,7 @@ export function fitLine(points: Pt[], tolerance = FIT_TOLERANCE): Subpath {
   return { start: { ...pts[0] }, segs: cubics.map(toSeg), closed: false }
 }
 
-/** Every ring of a region as curves, for drawing and saving. */
-export function regionToCurves(region: Region, tolerance = FIT_TOLERANCE): Subpath[] {
-  return region.filter((ring) => ring.length >= 3).map((ring) => fitRing(ring, tolerance))
+/** Every ring of a region as curves, for drawing and saving. For `exact`, see fitRing. */
+export function regionToCurves(region: Region, tolerance = FIT_TOLERANCE, exact = false): Subpath[] {
+  return region.filter((ring) => ring.length >= 3).map((ring) => fitRing(ring, tolerance, exact))
 }

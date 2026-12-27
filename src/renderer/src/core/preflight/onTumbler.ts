@@ -1,9 +1,10 @@
 import { type LayoutInput, computeLayout } from '../geometry/layout'
 import { type PatternShape, shapeSize } from '../geometry/pattern'
 import { surfaceScale } from '../geometry/surfaceScale'
-import { type FitBox, type FitMode, collectImages, placeDocument } from '../svg/document'
+import { type FitBox, type FitMode, collectImages, fitMatrix, placeDocument, sourceRect } from '../svg/document'
 import { shapeStrip } from '../svg/patternWarp'
 import type { FlatDoc, FlatImage } from '../svg/types'
+import { type FixCounts, addCounts, fixCount, fixDrawing } from './fix'
 import { type Preflight, preflight } from './preflight'
 
 export interface PixelSize {
@@ -87,4 +88,60 @@ export function checkOnTumbler(check: TumblerCheck): Preflight {
     // a wrap right round meets itself at the seam: what the seam cuts is whole on the tumbler
     wrapWidth: layout.variant === 'continuous' ? layout.designW : undefined
   })
+}
+
+/** A drawing as the quick fix leaves it, and what was repaired in it. */
+export interface FixedDoc {
+  doc: FlatDoc
+  done: FixCounts
+}
+
+/**
+ * The quick fix for artwork on a tumbler: every drawing repaired as far as that can be done without
+ * asking (see fix.ts), measured as the check measures it. For each drawing the repaired one, or
+ * null where there was nothing to repair. Asked for with the same plain data as the check.
+ */
+export function fixOnTumbler(check: TumblerCheck): (FixedDoc | null)[] {
+  const layout = computeLayout(check.tumbler)
+  const { minLine, dpi } = check
+  const fixed = (doc: FlatDoc, repaired: ReturnType<typeof fixDrawing>): FixedDoc | null =>
+    repaired.root === doc.root || fixCount(repaired.done) === 0 ? null : { doc: { ...doc, root: repaired.root }, done: repaired.done }
+
+  if (layout.pattern) {
+    const given = check.tumbler.pattern
+    const shapes = given.shapes.length > 0 ? given.shapes : [PLAIN_SHAPE]
+    let smallest = 1
+    for (const copy of layout.pattern.copies) {
+      const drawn = shapeSize(given.shapes[copy.shape] ?? PLAIN_SHAPE, given.size)
+      if (drawn.w > 0) smallest = Math.min(smallest, copy.width / drawn.w)
+    }
+    return check.docs.map((doc, i) => {
+      const shape = shapes[i]
+      if (!shape) return null
+      // each shape at the size it is drawn in the pattern, as the check lays them side by side
+      const size = shapeSize(shape, given.size)
+      const matrix = fitMatrix(sourceRect(doc, check.box), size.w, size.h, 'contain')
+      return fixed(doc, fixDrawing(doc.root, matrix, { minLine, dpi, scaleAt: () => smallest }))
+    })
+  }
+
+  return check.docs.map((doc, i) => {
+    // a logo or a wrap right round uses the first drawing only
+    if (i > 0) return null
+    const matrix = fitMatrix(sourceRect(doc, check.box), layout.designW, layout.designH, check.fit)
+    return fixed(
+      doc,
+      fixDrawing(doc.root, matrix, {
+        minLine,
+        dpi,
+        scaleAt: (x, y) => surfaceScale(layout.map, layout.profile, x, y),
+        wrapWidth: layout.variant === 'continuous' ? layout.designW : undefined
+      })
+    )
+  })
+}
+
+/** What was repaired in all the drawings together. */
+export function fixTotal(fixed: (FixedDoc | null)[]): FixCounts {
+  return fixed.reduce<FixCounts>((sum, f) => (f ? addCounts(sum, f.done) : sum), {})
 }

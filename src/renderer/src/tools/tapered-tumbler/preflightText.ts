@@ -4,6 +4,7 @@
  * on its own.
  */
 
+import { FIXABLE, type FixCounts, type FixKind } from '../../core/preflight/fix'
 import type { Finding, FindingKind } from '../../core/preflight/preflight'
 import type { UnitInfo } from './units'
 
@@ -78,3 +79,19 @@ export function describeFinding(f: Finding, u: UnitInfo): FindingText {
 export const CHECK_COLORS = { warn: '#d946ef', note: '#3b82f6' } as const
 
 export const FINDING_KINDS: FindingKind[] = ['background', 'duplicate', 'overlap', 'open-fill', 'thin', 'image', 'stroke']
+
+const REPAIRED: Record<FixKind, (n: number) => string> = {
+  duplicate: (n) => (n === 1 ? 'an extra copy of a shape taken out' : `${n} extra copies of shapes taken out`),
+  background: () => 'the rectangle behind the design taken out',
+  'open-fill': (n) => (n === 1 ? 'an open shape closed' : `${n} open shapes closed`),
+  overlap: (n) => `shapes that lay on each other parted in ${n} place${s(n)}`,
+  thin: (n) => `${n} thin part${s(n)} widened to the laser's line`
+}
+
+/** What the quick fix repaired, as the parts of a sentence, in the order of the findings. */
+export function describeFix(done: FixCounts): string[] {
+  return FIXABLE.flatMap((kind) => {
+    const n = done[kind] ?? 0
+    return n > 0 ? [REPAIRED[kind](n)] : []
+  })
+}

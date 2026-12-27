@@ -474,7 +474,6 @@ try {
     document.querySelector('button[data-finding="stroke"]').click()
     ${WAIT(300)}
     const back = ${MARKS}
-    document.querySelector('section[data-section="tapered-tumbler.check"] button[aria-expanded]').click()
     return alone + '|' + back
   })()`)
   check(
@@ -482,6 +481,34 @@ try {
     faulty === '4|Artwork check · 4|duplicate,overlap,open-fill,thin,stroke|duplicate=2 overlap=2 open-fill=4 thin=2' &&
       picked === 'stroke=2|duplicate=2 overlap=2 open-fill=4 thin=2',
     `${faulty} then ${picked}`
+  )
+  // one press repairs what can be repaired: only the line, which is left as drawn, is still listed. Another press takes it back.
+  const FOUND = `Array.from(document.querySelectorAll('button[data-finding]')).map((b) => b.dataset.finding).join(',')`
+  const SUMMARY = `(document.querySelector('[data-check-summary]')?.dataset.checkSummary ?? 'none')`
+  const quickFix = await evaluate(`(async () => {
+    const offered = document.querySelector('[data-quick-fix] button')?.textContent
+    document.querySelector('[data-quick-fix] button').click()
+    ${UNTIL(`document.querySelector('[data-fix-done]')`)}
+    ${CHECKED}
+    ${UNTIL(`${FOUND} === 'stroke'`)}
+    const said = document.querySelector('[data-fix-done]')?.textContent ?? ''
+    const fixed = [offered, ${FOUND}, ${SUMMARY}, !!document.querySelector('[data-quick-fix]'), said.includes('an extra copy of a shape taken out') && said.includes('an open shape closed') && said.includes('parted in 1 place') && said.includes('1 thin part widened') && said.includes('The file you opened is not changed')].join(',')
+    return fixed
+  })()`)
+  await shot('1c-quick-fix')
+  const unfixed = await evaluate(`(async () => {
+    const offered = document.querySelector('[data-undo-fix] button')?.textContent
+    document.querySelector('[data-undo-fix] button').click()
+    ${CHECKED}
+    ${UNTIL(`document.querySelectorAll('button[data-finding]').length === 5`)}
+    const back = [offered, ${FOUND}.replaceAll(',', ' '), ${SUMMARY}, !!document.querySelector('[data-fix-done]'), document.querySelector('[data-quick-fix] button')?.textContent].join(',')
+    document.querySelector('section[data-section="tapered-tumbler.check"] button[aria-expanded]').click()
+    return back
+  })()`)
+  check(
+    'the quick fix of the artwork check repairs what it can in one press, and is undone in another',
+    quickFix === 'Quick fix,stroke,none,false,true' && unfixed === 'Undo the fix,duplicate overlap open-fill thin stroke,4,false,Quick fix',
+    `${quickFix} then ${unfixed}`
   )
 
   const images = await evaluate(`(async () => {

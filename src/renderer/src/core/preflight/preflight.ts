@@ -74,9 +74,10 @@ export const IMAGE_DPI = 150
 
 const ORDER: FindingKind[] = ['background', 'duplicate', 'overlap', 'open-fill', 'thin', 'image', 'stroke']
 
-type Leaf = FlatPath | FlatImage
+export type Leaf = FlatPath | FlatImage
 
-function leaves(group: FlatGroup): Leaf[] {
+/** Everything drawn in a group, in the order it is drawn. */
+export function leaves(group: FlatGroup): Leaf[] {
   const out: Leaf[] = []
   const visit = (n: FlatNode): void => {
     if (n.type === 'group') n.children.forEach(visit)
@@ -86,10 +87,10 @@ function leaves(group: FlatGroup): Leaf[] {
   return out
 }
 
-const filled = (n: FlatPath): boolean => !!n.style.fill
-const stroked = (n: FlatPath): boolean => !!n.style.stroke && n.style.strokeWidth > 0
+export const filled = (n: FlatPath): boolean => !!n.style.fill
+export const stroked = (n: FlatPath): boolean => !!n.style.stroke && n.style.strokeWidth > 0
 
-function boxRing(b: Rect): Pt[] {
+export function boxRing(b: Rect): Pt[] {
   return [
     { x: b.x, y: b.y },
     { x: b.x + b.width, y: b.y },
@@ -158,7 +159,7 @@ function sameShape(a: Leaf, b: Leaf): boolean {
  * Shapes that lie exactly on an earlier one and are drawn the same way, filled on
  * filled or line on line. A fill with a separate line around it is not a duplicate.
  */
-function findDuplicates(nodes: Leaf[]): Set<Leaf> {
+export function findDuplicates(nodes: Leaf[]): Set<Leaf> {
   const seen = new Map<string, { node: Leaf; fill: boolean; stroke: boolean; image: boolean }[]>()
   const extra = new Set<Leaf>()
   for (const node of nodes) {
@@ -182,19 +183,55 @@ function findDuplicates(nodes: Leaf[]): Set<Leaf> {
   return extra
 }
 
+/** Whether a part of a filled path is left open: its ends do not meet and it is not closed. */
+export function leftOpen(sp: Subpath): boolean {
+  if (sp.closed || sp.segs.length < 2) return false
+  const end = sp.segs[sp.segs.length - 1].p
+  return Math.hypot(end.x - sp.start.x, end.y - sp.start.y) > 0.01
+}
+
 /** Parts of a path that are filled but not closed, with the gap between their ends. */
 function openFills(n: FlatPath): { box: Rect; gap: [Pt, Pt] }[] {
   if (!filled(n)) return []
   const out: { box: Rect; gap: [Pt, Pt] }[] = []
   for (const sp of n.subpaths) {
-    if (sp.closed || sp.segs.length < 2) continue
-    const end = sp.segs[sp.segs.length - 1].p
-    if (Math.hypot(end.x - sp.start.x, end.y - sp.start.y) <= 0.01) continue
+    if (!leftOpen(sp)) continue
     const box = boxOf(subpathPoints(sp))
-    if (box) out.push({ box, gap: [end, sp.start] })
+    if (box) out.push({ box, gap: [sp.segs[sp.segs.length - 1].p, sp.start] })
   }
   return out
 }
+
+function ringLength(ring: Pt[]): number {
+  let length = 0
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    length += Math.hypot(b.x - a.x, b.y - a.y)
+  }
+  return length
+}
+
+/**
+ * About how wide a thin piece is. A long strip is twice its area over the length of its edge
+ * wide, a round dot four times: the rounder the piece, the nearer to the dot.
+ */
+export function widthOf(piece: Region): number {
+  const area = regionArea(piece)
+  const edge = piece.reduce((n, ring) => n + ringLength(ring), 0)
+  if (!(edge > 0)) return 0
+  const round = Math.min(1, (4 * Math.PI * area) / (edge * edge))
+  return ((2 + 2 * round) * area) / edge
+}
+
+/**
+ * Shape maths keeps three decimals of a millimetre. Shrinking a shape and growing it back leaves
+ * slivers of about that width along its edges, which are no part of the drawing: along a long
+ * edge they add up to an area that would otherwise count as a thin part, by themselves or with
+ * the point of a corner they hang on. What is lost is shrunk by this much and grown back, which
+ * takes away whatever is no wider than twice that.
+ */
+const SLIVER = 0.002
 
 /**
  * Parts of the filled area narrower than a width, as far as they matter: what is
@@ -205,7 +242,9 @@ function openFills(n: FlatPath): { box: Rect; gap: [Pt, Pt] }[] {
 export function thinDetails(fills: Region, width: number): Region[] {
   if (!(width > 0) || fills.length === 0) return []
   const opened = grow(grow(fills, -width / 2), width / 2)
-  const lost = subtract(fills, opened)
+  const rough = subtract(fills, opened)
+  if (rough.length === 0) return []
+  const lost = grow(grow(rough, -SLIVER), SLIVER)
   if (lost.length === 0) return []
   const unit = width * width
   const reach = Math.max(0.02, width * 0.2)
@@ -265,16 +304,23 @@ function scaleBands(box: Rect, scaleAt: PreflightOptions['scaleAt']): Band[] {
   return bands
 }
 
+/** A thin part of the filled area, with the width it was measured against where it lies. */
+export interface ThinPlace {
+  place: Region
+  /** the narrowest line the laser draws there, in the artwork's millimetres */
+  width: number
+}
+
 /** Thin parts of the filled area, each measured at the size it has on the tumbler where it lies. */
-function findThin(fills: Region, minLine: number, scaleAt: PreflightOptions['scaleAt']): { places: Region[]; scale: number } {
+function findThin(fills: Region, minLine: number, scaleAt: PreflightOptions['scaleAt']): { places: ThinPlace[]; scale: number } {
   const box = regionBounds(fills)
   if (!box) return { places: [], scale: 1 }
   const bands = scaleBands(box, scaleAt)
   const smallest = bands.reduce((m, b) => Math.min(m, b.scale), Infinity)
   // Nothing is thin anywhere when nothing is thin where the artwork is smallest.
   const coarse = thinDetails(fills, minLine / smallest)
-  if (coarse.length === 0 || bands.length === 1) return { places: coarse, scale: smallest }
-  const places: Region[] = []
+  if (coarse.length === 0 || bands.length === 1) return { places: coarse.map((place) => ({ place, width: minLine / smallest })), scale: smallest }
+  const places: ThinPlace[] = []
   for (const band of bands) {
     const width = minLine / band.scale
     // some of the artwork beyond the band is looked at with it, so that the cut makes nothing look thin
@@ -282,7 +328,7 @@ function findThin(fills: Region, minLine: number, scaleAt: PreflightOptions['sca
     const rect = (pad: number): Rect => ({ x: box.x - m, y: band.y0 - pad, width: box.width + 2 * m, height: band.y1 - band.y0 + 2 * pad })
     for (const piece of thinDetails(overlapBox(fills, rect(m)), width)) {
       const inBand = overlap(piece, [boxRing(rect(0))])
-      if (regionArea(inBand) > 0.2 * width * width) places.push(inBand)
+      if (regionArea(inBand) > 0.2 * width * width) places.push({ place: inBand, width })
     }
   }
   return { places, scale: smallest }
@@ -303,6 +349,56 @@ function acrossJoin(fills: Region, wrapWidth: number, strip: number): Region {
   const atRight = overlap(fills, rect(wrapWidth - strip))
   if (atLeft.length === 0 && atRight.length === 0) return fills
   return unite(fills, moved(atLeft, wrapWidth), moved(atRight, -wrapWidth))
+}
+
+/** How closely curves are followed: enough to tell a line just over the laser's width from one just under it. */
+export function fillTolerance(minLine: number): number {
+  return Math.min(CURVE_TOLERANCE, minLine / 25)
+}
+
+/** A box that holds everything that is drawn: the paths with a fill or a line, and the pictures. */
+export function drawnBox(paths: FlatPath[], images: FlatImage[]): Rect | null {
+  let all: Rect | null = null
+  for (const n of paths) if (filled(n) || stroked(n)) all = union(all, pathBox(n))
+  for (const n of images) all = union(all, boxOf(frameOf(n)))
+  return all
+}
+
+/**
+ * The filled rectangle that lies behind a whole design, as its place among the filled areas, or
+ * -1 when there is none. `all` holds everything drawn, and `drawn` is how many things that is: a
+ * rectangle that is the whole drawing is the design itself.
+ */
+export function backgroundAmong(regions: Region[], all: Rect | null, drawn: number): number {
+  if (!all || drawn <= 1) return -1
+  return regions.findIndex((region) => {
+    const box = regionBounds(region)
+    if (!box || box.width < 0.97 * all.width || box.height < 0.97 * all.height) return false
+    return regionArea(region) >= 0.97 * box.width * box.height
+  })
+}
+
+/** The places where filled areas lie on each other, as far as they matter: the laser would burn them twice. */
+export function overlapPlaces(regions: Region[], minLine: number): Region[] {
+  if (regions.length < 2) return []
+  const sliver = Math.max(0.02, minLine / 4)
+  const twice = grow(grow(doubled(regions), -sliver), sliver)
+  return piecesOf(twice).filter((piece) => regionArea(piece) > Math.max(0.05, 2 * minLine * minLine))
+}
+
+/**
+ * The parts of the whole filled area that are thinner than the laser's line, at the size they
+ * have on the tumbler. For a wrap right round, what the seam cuts is looked at as it is on the
+ * tumbler, where the two edges meet.
+ */
+export function thinPlaces(fills: Region, minLine: number, options: Pick<PreflightOptions, 'scaleAt' | 'wrapWidth'>): { places: ThinPlace[]; scale: number } {
+  const wrap = options.wrapWidth !== undefined && options.wrapWidth > 0 ? options.wrapWidth : 0
+  const thin = findThin(wrap > 0 ? acrossJoin(fills, wrap, Math.min(wrap / 4, 2 + 20 * minLine)) : fills, minLine, options.scaleAt)
+  if (wrap <= 0) return thin
+  // what was found in the strips added beyond the edges belongs to the other edge, where it is found too
+  const sheet: Region = [boxRing({ x: 0, y: -1e6, width: wrap, height: 2e6 })]
+  const places = thin.places.map((t) => ({ ...t, place: overlap(t.place, sheet) })).filter((t) => regionArea(t.place) > 0.2 * minLine * minLine)
+  return { places, scale: thin.scale }
 }
 
 export function preflight(group: FlatGroup, options: PreflightOptions): Preflight {
@@ -328,9 +424,7 @@ export function preflight(group: FlatGroup, options: PreflightOptions): Prefligh
   // What is drawn, and how large it all is.
   const paths = nodes.filter((n): n is FlatPath => n.type === 'path' && !extra.has(n))
   const images = nodes.filter((n): n is FlatImage => n.type === 'image' && !extra.has(n))
-  let all: Rect | null = null
-  for (const n of paths) if (filled(n) || stroked(n)) all = union(all, pathBox(n))
-  for (const n of images) all = union(all, boxOf(frameOf(n)))
+  const all = drawnBox(paths, images)
 
   // 2. Lines: followed once, whatever width they are drawn at.
   const lines = paths.filter(stroked)
@@ -384,45 +478,25 @@ export function preflight(group: FlatGroup, options: PreflightOptions): Prefligh
   const fills = paths.filter(filled)
   const segments = fills.reduce((n, p) => n + p.subpaths.reduce((m, sp) => m + sp.segs.length, 0), 0)
   if (fills.length === 0 || segments > MAX_SEGMENTS) return { findings: ORDER.flatMap((k) => found.get(k) ?? []), partial: fills.length > 0 }
-  // Curves are followed closely enough to tell a line just over the laser's width from one just under it.
-  const closely = Math.min(CURVE_TOLERANCE, minLine / 25)
+  const closely = fillTolerance(minLine)
   let regions = fills.map((n) => ({ node: n, region: regionOf(n.subpaths, n.style.fillRule, closely) })).filter((r) => r.region.length > 0)
 
   // 5. A filled rectangle behind the whole design would be engraved from edge to edge.
-  if (all && regions.length + lines.length + images.length > 1) {
-    const whole = all
-    const back = regions.find((r) => {
-      const box = regionBounds(r.region)
-      if (!box || box.width < 0.97 * whole.width || box.height < 0.97 * whole.height) return false
-      return regionArea(r.region) >= 0.97 * box.width * box.height
-    })
-    if (back) {
-      const box = regionBounds(back.region)
-      add('background', 'warn', 1, box ? [boxRing(box)] : [])
-      regions = regions.filter((r) => r !== back)
-    }
+  const back = regions[backgroundAmong(regions.map((r) => r.region), all, regions.length + lines.length + images.length)]
+  if (back) {
+    const box = regionBounds(back.region)
+    add('background', 'warn', 1, box ? [boxRing(box)] : [])
+    regions = regions.filter((r) => r !== back)
   }
 
   // 6. Filled shapes that lie on each other: the laser engraves each, so the crossing burns twice.
-  if (regions.length > 1) {
-    const sliver = Math.max(0.02, minLine / 4)
-    const twice = grow(grow(doubled(regions.map((r) => r.region)), -sliver), sliver)
-    const places = piecesOf(twice).filter((piece) => regionArea(piece) > Math.max(0.05, 2 * minLine * minLine))
-    add('overlap', 'warn', places.length, places.map(outerOf))
-  }
+  const crossings = overlapPlaces(regions.map((r) => r.region), minLine)
+  add('overlap', 'warn', crossings.length, crossings.map(outerOf))
 
   // 7. Parts thinner than the laser's line, at the size they have on the tumbler.
   if (regions.length > 0) {
-    const fills = unite(...regions.map((r) => r.region))
-    const wrap = options.wrapWidth !== undefined && options.wrapWidth > 0 ? options.wrapWidth : 0
-    const thin = findThin(wrap > 0 ? acrossJoin(fills, wrap, Math.min(wrap / 4, 2 + 20 * minLine)) : fills, minLine, options.scaleAt)
-    let places = thin.places
-    if (wrap > 0) {
-      // what was found in the strips added beyond the edges belongs to the other edge, where it is found too
-      const sheet: Region = [boxRing({ x: 0, y: -1e6, width: wrap, height: 2e6 })]
-      places = places.map((piece) => overlap(piece, sheet)).filter((piece) => regionArea(piece) > 0.2 * minLine * minLine)
-    }
-    add('thin', 'warn', places.length, places.map(outerOf), { narrowest: minLine, ...(Math.abs(thin.scale - 1) > 0.03 ? { scale: thin.scale } : {}) })
+    const thin = thinPlaces(unite(...regions.map((r) => r.region)), minLine, options)
+    add('thin', 'warn', thin.places.length, thin.places.map((t) => outerOf(t.place)), { narrowest: minLine, ...(Math.abs(thin.scale - 1) > 0.03 ? { scale: thin.scale } : {}) })
   }
 
   return { findings: ORDER.flatMap((k) => found.get(k) ?? []), partial: false }

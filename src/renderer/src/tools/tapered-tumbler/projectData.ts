@@ -9,6 +9,7 @@
 
 import { base64ToBytes, bytesToBase64 } from '../../core/base64'
 import { readZones } from '../../core/geometry/zones'
+import { FIXABLE, type FixCounts } from '../../core/preflight/fix'
 import { DEFAULTS, type Settings } from './settings'
 import { SETTINGS_VERSION, migrateSettings } from './settingsMigration'
 
@@ -30,12 +31,21 @@ export interface ProjectSettings {
   colours: { body: string; graphic: string }
 }
 
+/** The quick fix of the artwork check as a project keeps it: the repaired drawing, and what was repaired. */
+export interface ProjectRepair {
+  /** the repaired drawing as an SVG, in the coordinates of the file */
+  svg: string
+  done: FixCounts
+}
+
 /** One loaded file, as it was opened. */
 export interface ProjectArtwork {
   name: string
   /** pattern: size of this shape next to the others */
   scale: number
   bytes: Uint8Array
+  /** set when the quick fix was in place: the file itself is kept as it was opened, so the fix can still be undone */
+  repair?: ProjectRepair
 }
 
 /** The tool's part of a project file. */
@@ -43,7 +53,7 @@ export interface TumblerProjectData {
   /** the version of the settings, so that older files can be brought up to date */
   settingsVersion: number
   settings: ProjectSettings
-  artwork: { name: string; scale: number; data: string }[]
+  artwork: { name: string; scale: number; data: string; fixed?: ProjectRepair }[]
 }
 
 export function projectSettings(s: Settings): ProjectSettings {
@@ -162,8 +172,20 @@ export function writeProjectData(s: Settings, artwork: ProjectArtwork[]): Tumble
   return {
     settingsVersion: SETTINGS_VERSION,
     settings: structuredClone(projectSettings(s)),
-    artwork: artwork.map((a) => ({ name: a.name, scale: a.scale, data: bytesToBase64(a.bytes) }))
+    artwork: artwork.map((a) => ({ name: a.name, scale: a.scale, data: bytesToBase64(a.bytes), ...(a.repair ? { fixed: a.repair } : {}) }))
   }
+}
+
+/** The quick fix a project file holds for a file, or nothing when what is there is not one. */
+function readRepair(saved: unknown): ProjectRepair | undefined {
+  if (!isRecord(saved) || typeof saved.svg !== 'string' || !saved.svg) return undefined
+  const counts = isRecord(saved.done) ? saved.done : {}
+  const done: FixCounts = {}
+  for (const kind of FIXABLE) {
+    const n = counts[kind]
+    if (isNumber(n) && n > 0) done[kind] = Math.round(n)
+  }
+  return { svg: saved.svg, done }
 }
 
 export interface ReadProject {
@@ -189,7 +211,8 @@ export function readProjectData(data: unknown): ReadProject {
       if (!isRecord(entry) || typeof entry.data !== 'string') throw new Error('no data')
       const bytes = base64ToBytes(entry.data)
       if (bytes.length === 0) throw new Error('empty')
-      artwork.push({ name, scale: isNumber(entry.scale) && entry.scale > 0 ? entry.scale : 1, bytes })
+      const repair = readRepair(entry.fixed)
+      artwork.push({ name, scale: isNumber(entry.scale) && entry.scale > 0 ? entry.scale : 1, bytes, ...(repair ? { repair } : {}) })
     } catch {
       problems.push(`${name} could not be read from the project.`)
     }
@@ -197,7 +220,10 @@ export function readProjectData(data: unknown): ReadProject {
   return { settings: readProjectSettings(data.settings, version), artwork, problems }
 }
 
-/** A text that changes whenever the project's content does. Loaded files count by their id, not their bytes. */
-export function projectKey(settings: ProjectSettings, artwork: { id: string; scale: number }[]): string {
-  return JSON.stringify([settings, artwork.map((a) => [a.id, a.scale])])
+/**
+ * A text that changes whenever the project's content does. Loaded files count by their id, not
+ * their bytes, and a quick fix by the number it was given.
+ */
+export function projectKey(settings: ProjectSettings, artwork: { id: string; scale: number; repair?: { at: number } }[]): string {
+  return JSON.stringify([settings, artwork.map((a) => (a.repair ? [a.id, a.scale, a.repair.at] : [a.id, a.scale]))])
 }

@@ -4,7 +4,7 @@ import type { WorkerRequest, WorkerResponse } from '../src/renderer/src/backgrou
 import { server } from '../src/renderer/src/background/serve'
 import { type LayoutInput, computeLayout, surfaceScale } from '../src/renderer/src/core/geometry'
 import { shapeSize } from '../src/renderer/src/core/geometry/pattern'
-import { type TumblerCheck, checkOnTumbler, picturePixels } from '../src/renderer/src/core/preflight/onTumbler'
+import { type TumblerCheck, checkOnTumbler, fixOnTumbler, fixTotal, picturePixels } from '../src/renderer/src/core/preflight/onTumbler'
 import { type Finding, type FindingKind, type Preflight, preflight } from '../src/renderer/src/core/preflight/preflight'
 import { placeDocument } from '../src/renderer/src/core/svg/document'
 import { shapeStrip } from '../src/renderer/src/core/svg/patternWarp'
@@ -149,5 +149,64 @@ describe('the artwork check for a tumbler, from plain data', () => {
     expect(finer).toEqual(checkOnTumbler(check({ minLine: 0.05 })))
     expect(the(finer, 'thin')).toBeUndefined()
     expect(worker.sent.filter((m) => m.type === 'keep')).toHaveLength(1)
+  })
+})
+
+describe('the quick fix for a tumbler, from plain data', () => {
+  /** the drawings of a check with those that were repaired in place of the ones they were made from */
+  const after = (asked: TumblerCheck): TumblerCheck => {
+    const fixed = fixOnTumbler(asked)
+    return { ...asked, docs: asked.docs.map((doc, i) => fixed[i]?.doc ?? doc) }
+  }
+
+  it('widens what is too thin where the tumbler is narrow, and leaves the rest of the wrap as drawn', () => {
+    const asked = check()
+    const thin = the(checkOnTumbler(asked), 'thin')?.count ?? 0
+    const [fixed] = fixOnTumbler(asked)
+    expect(fixed?.done).toEqual({ thin })
+    expect(fixed?.doc.artboard).toBe(wrap.artboard)
+    // the rules that were wide enough, the disc at the seam and the pictures are the very ones that were drawn
+    const same = fixed!.doc.root.children.filter((n, i) => n === wrap.root.children[i]).length
+    expect(same).toBe(wrap.root.children.length - thin)
+    // what is left is what cannot be repaired: the picture of too few pixels
+    const found = checkOnTumbler(after(asked))
+    expect(found.findings.map((f) => f.kind)).toEqual(['image'])
+    // and a second press finds nothing to do
+    expect(fixOnTumbler(after(asked))).toEqual([null])
+  })
+
+  it('repairs nothing where nothing is wrong at this size', () => {
+    // a laser with a finer line engraves every one of the rules
+    const logo: LayoutInput = { ...tumbler, variant: 'logo', logo: { ...tumbler.logo, width: 240, height: 140 } }
+    const asked = check({ tumbler: logo, fit: 'contain', box: 'artboard', minLine: 0.05, docs: [drawing(250, 140, wrap.root.children.slice(0, 12))], pixels: [[]] })
+    expect(checkOnTumbler(asked).findings).toEqual([])
+    expect(fixOnTumbler(asked)).toEqual([null])
+    expect(fixTotal(fixOnTumbler(asked))).toEqual({})
+  })
+
+  it('repairs every shape of a pattern at the size of its smallest copy', () => {
+    const shapes = [drawing(20, 20, [filled(ellipsePath(10, 6, 5, 5)), filled(rectPath(2, 16, 16, 0.15))]), drawing(30, 20, [filled(rectPath(2, 2, 26, 16)), filled(rectPath(10, 10, 18, 9))])]
+    const input: LayoutInput = {
+      ...tumbler,
+      variant: 'pattern',
+      pattern: { ...PATTERN, size: 14, shrink: true, shapes: [{ aspect: 1, scale: 1 }, { aspect: 1.5, scale: 0.5 }] }
+    }
+    const asked = check({ docs: shapes, tumbler: input, fit: 'contain', box: 'artboard', pixels: [[], []] })
+    expect(checkOnTumbler(asked).findings.map((f) => f.kind)).toEqual(['overlap', 'thin'])
+    const fixed = fixOnTumbler(asked)
+    expect(fixed.map((f) => f?.done)).toEqual([{ thin: 1 }, { overlap: 1 }])
+    expect(fixTotal(fixed)).toEqual({ overlap: 1, thin: 1 })
+    // the disc of the first shape was not touched
+    expect(fixed[0]?.doc.root.children[0]).toBe(shapes[0].root.children[0])
+    expect(checkOnTumbler(after(asked)).findings).toEqual([])
+  })
+
+  it('is worked out in the background, and what comes back is a drawing like any other', async () => {
+    const worker = fakeWorker()
+    useChannelForTests(worker.make)
+    const asked = check()
+    const fixed = await runJob('artworkFix', { ...asked, docs: keep(asked.docs) })
+    expect(fixed).toEqual(fixOnTumbler(asked))
+    expect(checkOnTumbler({ ...asked, docs: [fixed[0]!.doc] }).findings.map((f) => f.kind)).toEqual(['image'])
   })
 })

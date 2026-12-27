@@ -560,6 +560,107 @@ describe('the project of every tool', () => {
     project.clear()
   })
 
+  it('tapered tumbler: carries the quick fix of the artwork check beside the file as it was opened', async () => {
+    const project = await projectOf('tapered-tumbler')
+    const { useArtwork } = await import('../src/renderer/src/tools/tapered-tumbler/artwork')
+    const { quickFix, undoQuickFix, useQuickFix } = await import('../src/renderer/src/tools/tapered-tumbler/quickFix')
+    const { keep, useChannelForTests } = await import('../src/renderer/src/background/client')
+    const { server } = await import('../src/renderer/src/background/serve')
+    const { PATTERN } = await import('./patternInput')
+    // the background worker, answering in this thread
+    useChannelForTests(() => {
+      const serve = server()
+      const channel: ReturnType<Parameters<typeof useChannelForTests>[0]> = {
+        onmessage: null,
+        onerror: null,
+        terminate() {},
+        postMessage(msg) {
+          void serve(structuredClone(msg)).then((answer) => answer && channel.onmessage?.({ data: structuredClone(answer) } as MessageEvent))
+        }
+      }
+      return channel
+    })
+    project.clear()
+
+    // two squares that lie on each other, and a rule too fine for the laser
+    const faulty = '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" viewBox="0 0 60 40"><rect x="5" y="5" width="20" height="20"/><rect x="15" y="15" width="20" height="20" fill="#cc0000"/><rect x="5" y="36" width="40" height="0.04"/></svg>'
+    const bytes = new TextEncoder().encode(faulty)
+    await useArtwork.getState().load('faulty.svg', bytes)
+    const opened = useArtwork.getState().items[0]
+    const unfixed = project.key()
+    const job = () => ({
+      docs: keep(useArtwork.getState().items.map((item) => item.doc)),
+      tumbler: {
+        profilePoints: [{ z: 0, d: 80 }, { z: 150, d: 80 }],
+        variant: 'logo' as const,
+        logo: { width: 60, height: 40, top: 30, mapping: 'level' as const },
+        pattern: PATTERN,
+        continuous: { top: 10, bottom: 10, mapping: 'conformal' as const, trueAt: 0.5, seamAdjust: 0 },
+        machine: { dRefMode: 'centre' as const, dRefCustom: 80, dRefAt: 0, tiltMode: 'auto' as const, tiltCustomDeg: 0 }
+      },
+      fit: 'contain' as const,
+      box: 'artboard' as const,
+      minLine: 0.1,
+      dpi: 300,
+      pixels: [[]]
+    })
+
+    await quickFix(job())
+    expect(useQuickFix.getState()).toEqual({ busy: false, note: null })
+    const fixed = useArtwork.getState().items[0]
+    expect(fixed.repair?.done).toEqual({ overlap: 1, thin: 1 })
+    expect(fixed.repair?.original).toBe(opened.doc)
+    expect(fixed.doc).not.toBe(opened.doc)
+    expect(fixed).toMatchObject({ id: opened.id, name: 'faulty.svg', bytes })
+    expect(project.key()).not.toBe(unfixed)
+
+    // the project holds the file as it was opened, and the repaired drawing beside it
+    const written = throughFile(project.write()) as { artwork: { name: string; data: string; fixed?: { svg: string; done: unknown } }[] }
+    expect(written.artwork).toHaveLength(1)
+    expect(written.artwork[0].data).toBe(fileToJson(fileOf('faulty.svg', faulty)).data)
+    expect(written.artwork[0].fixed?.done).toEqual({ overlap: 1, thin: 1 })
+    expect(written.artwork[0].fixed?.svg).toContain('<svg')
+
+    // a second press has nothing left to repair, and says so
+    const once = project.key()
+    await quickFix(job())
+    expect(useQuickFix.getState().note).toContain('Nothing of what was found can be repaired here')
+    expect(project.key()).toBe(once)
+    // a fix that was worked out for artwork that has gone since is not put in its place
+    expect(useArtwork.getState().repair([opened.doc], [{ doc: opened.doc, done: { thin: 1 } }])).toBe(false)
+
+    // undo: the drawing that was opened, and the project it was before
+    undoQuickFix()
+    expect(useArtwork.getState().items[0].doc).toBe(opened.doc)
+    expect(useArtwork.getState().items[0].repair).toBeUndefined()
+    expect(useArtwork.getState().items[0].stats).toEqual(opened.stats)
+    expect(project.key()).toBe(unfixed)
+    expect(useQuickFix.getState().note).toBeNull()
+    expect((throughFile(project.write()) as typeof written).artwork[0].fixed).toBeUndefined()
+
+    // opened again, the fix is in place and can still be undone
+    project.clear()
+    expect(await project.read(written)).toEqual([])
+    const back = useArtwork.getState().items[0]
+    expect(back.repair?.done).toEqual({ overlap: 1, thin: 1 })
+    expect(back.bytes).toEqual(bytes)
+    expect(back.stats).toEqual(fixed.stats)
+    expect((throughFile(project.write()) as typeof written).artwork[0].fixed).toEqual(written.artwork[0].fixed)
+    await quickFix(job())
+    expect(useQuickFix.getState().note).toContain('Nothing of what was found can be repaired here')
+    undoQuickFix()
+    expect(useArtwork.getState().items[0].stats).toEqual(opened.stats)
+
+    // a fix that cannot be read is reported, and the file opens as it was drawn
+    const broken = { ...written, artwork: [{ ...written.artwork[0], fixed: { svg: '<svg xmlns="http://www.w3.org/2000/svg"/>', done: { thin: 1 } } }] }
+    const problems = await project.read(broken)
+    expect(problems).toEqual(['The quick fix of faulty.svg could not be read from the project: it is opened as it was before the fix.'])
+    expect(useArtwork.getState().items[0].repair).toBeUndefined()
+    expect(useArtwork.getState().items[0].stats).toEqual(opened.stats)
+    project.clear()
+    expect(project.key()).toBe(project.blankKey())
+  })
+
   it('stencil: keeps the bridges placed by hand with the artwork they were placed on', async () => {
     const project = await projectOf('stencil-maker')
     const { useStencilWork, artworkKey } = await import('../src/renderer/src/tools/stencil-maker/store')

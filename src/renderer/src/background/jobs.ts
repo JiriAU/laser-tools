@@ -19,7 +19,7 @@ import { computeLayout, surfaceScale } from '../core/geometry'
 import type { LayoutInput } from '../core/geometry/layout'
 import { type LayerFiles, type Layered, type LayeredOptions, frontView, layerFiles, layered } from '../core/layered/layered'
 import { type SheetPattern, type SheetPatternInput, makeSheetPattern } from '../core/patterns'
-import { type TumblerCheck, checkOnTumbler } from '../core/preflight/onTumbler'
+import { type FixedDoc, type TumblerCheck, checkOnTumbler, fixOnTumbler } from '../core/preflight/onTumbler'
 import type { Preflight } from '../core/preflight/preflight'
 import { type Region, regionBounds } from '../core/shape/region'
 import { type Bridge, type Stencil, type StencilOptions, stencil as makeStencil, stencilFile, stencilPreview } from '../core/shape/stencil'
@@ -217,6 +217,11 @@ export const JOBS = {
     return checkOnTumbler(job)
   },
 
+  /** The quick fix of the artwork check: for each drawing the repaired one, or null where nothing was repaired. */
+  artworkFix(job: Unkept<ArtworkCheckJob>): (FixedDoc | null)[] {
+    return fixOnTumbler(job)
+  },
+
   stencil(job: Unkept<StencilJob>): StencilMade | { error: string } {
     try {
       const made = makeStencil(job.design, job.bridges, job.options)
@@ -251,9 +256,11 @@ export type JobInput<N extends JobName> = N extends 'nest'
         ? PatternJob
         : N extends 'artworkCheck'
           ? ArtworkCheckJob
-          : N extends 'stencil'
-            ? StencilJob
-            : never
+          : N extends 'artworkFix'
+            ? ArtworkCheckJob
+            : N extends 'stencil'
+              ? StencilJob
+              : never
 export type JobOutput<N extends JobName> = Awaited<ReturnType<(typeof JOBS)[N]>>
 
 type Unkeep<V> = V extends Kept<infer T> ? T : V

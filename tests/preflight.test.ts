@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Pt, Subpath } from '../src/renderer/src/core/bezier/cubic'
 import { type LayoutInput, computeLayout, surfaceScale } from '../src/renderer/src/core/geometry'
 import { type Finding, type FindingKind, IMAGE_DPI, MAX_MARKS, preflight, thinDetails, warningCount } from '../src/renderer/src/core/preflight/preflight'
-import { doubled, regionArea, regionBounds } from '../src/renderer/src/core/shape/region'
+import { doubled, regionArea, regionBounds, unite } from '../src/renderer/src/core/shape/region'
 import { ellipsePath } from '../src/renderer/src/core/svg/shapes'
 import type { FlatGroup, FlatImage, FlatPath } from '../src/renderer/src/core/svg/types'
-import { FINDING_KINDS, describeFinding } from '../src/renderer/src/tools/tapered-tumbler/preflightText'
+import { FINDING_KINDS, describeFinding, describeFix } from '../src/renderer/src/tools/tapered-tumbler/preflightText'
 import { unitInfo } from '../src/renderer/src/tools/tapered-tumbler/units'
 import { PATTERN } from './patternInput'
 
@@ -247,6 +247,25 @@ describe('preflight: lines', () => {
 })
 
 describe('preflight: parts thinner than the laser draws', () => {
+  it('takes a strip that is wide enough for wide enough, at whatever angle it lies', () => {
+    // shape maths keeps three decimals of a millimetre: what that leaves along the edges of a slanted strip is no thin part
+    const strip = (angle: number, width: number, length = 9): ReturnType<typeof unite> => {
+      const c = Math.cos((angle * Math.PI) / 180)
+      const s = Math.sin((angle * Math.PI) / 180)
+      const at = (x: number, y: number): Pt => ({ x: 100 + x * c - y * s, y: 50 + x * s + y * c })
+      return unite([[at(0, 0), at(length, 0), at(length, width), at(0, width)]])
+    }
+    const wrong: string[] = []
+    for (let angle = 0; angle < 180; angle++) {
+      for (const width of [0.105, 0.11, 0.125, 0.15]) if (thinDetails(strip(angle, width), 0.1).length > 0) wrong.push(`${width} mm at ${angle}°`)
+      // and one that is too thin is found at every angle, as one part
+      if (thinDetails(strip(angle, 0.06), 0.1).length !== 1) wrong.push(`0.06 mm at ${angle}°`)
+      // along a long edge the slivers add up to the area of a thin part, and are none
+      for (const width of [0.15, 12]) if (thinDetails(strip(angle, width, 90), 0.1).length > 0) wrong.push(`${width} mm, 90 long, at ${angle}°`)
+    }
+    expect(wrong).toEqual([])
+  })
+
   it('finds a hairline shape and a narrow neck, and leaves a sharp point alone', () => {
     // 0.05 mm wide and 10 long
     const hair = path([rect(0, 0, 10, 0.05)])
@@ -460,6 +479,19 @@ describe('preflight: in words', () => {
   it('says when thin parts were measured smaller than drawn', () => {
     expect(describeFinding(finding('thin', 1, { narrowest: 0.1 }), mm).advice).not.toContain('measured on the tumbler')
     expect(describeFinding(finding('thin', 1, { narrowest: 0.1, scale: 0.78 }), mm).advice).toContain('78 % of its drawn size at its smallest')
+  })
+
+  it('says what the quick fix repaired, in the order the findings are listed', () => {
+    expect(describeFix({})).toEqual([])
+    expect(describeFix({ thin: 1 })).toEqual(["1 thin part widened to the laser's line"])
+    expect(describeFix({ thin: 12, overlap: 3, duplicate: 1, background: 1, 'open-fill': 2 })).toEqual([
+      'an extra copy of a shape taken out',
+      'the rectangle behind the design taken out',
+      '2 open shapes closed',
+      'shapes that lay on each other parted in 3 places',
+      "12 thin parts widened to the laser's line"
+    ])
+    expect(describeFix({ duplicate: 2, 'open-fill': 1, overlap: 1 })).toEqual(['2 extra copies of shapes taken out', 'an open shape closed', 'shapes that lay on each other parted in 1 place'])
   })
 
   it('gives the widths lines are drawn at, as one width or a range', () => {

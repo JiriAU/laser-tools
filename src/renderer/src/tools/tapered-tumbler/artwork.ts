@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { type FixCounts, addCounts } from '../../core/preflight/fix'
+import type { FixedDoc } from '../../core/preflight/onTumbler'
 import { type FitBox, collectImages, sourceRect } from '../../core/svg/document'
 import { countPaths, flattenSvg } from '../../core/svg/flatten'
 import { parseSvg } from '../../core/svg/parse'
@@ -14,7 +16,10 @@ export interface LoadedArtwork {
   kind: 'svg' | 'image'
   /** the file as it was opened, so that a project can carry it */
   bytes: Uint8Array
+  /** the drawing as it is used: as it was opened, or as the quick fix of the artwork check left it */
   doc: FlatDoc
+  /** set while the quick fix is in place */
+  repair?: Repair
   stats: { paths: number; images: number; segments: number }
   /** pattern: size of this shape relative to the others */
   scale: number
@@ -22,12 +27,29 @@ export interface LoadedArtwork {
   generated?: { kind: 'qr'; key: string; squares: number }
 }
 
+/** The quick fix of the artwork check, for as long as its drawing is the one in use. */
+export interface Repair {
+  /** the drawing as it was opened */
+  original: FlatDoc
+  /** what was repaired, in all */
+  done: FixCounts
+  /** a number of its own for every repaired drawing, which tells a project that the artwork has changed */
+  at: number
+}
+
 /** Artwork made inside the app, before the store gives it its place among the loaded files. */
-export type MadeArtwork = Omit<LoadedArtwork, 'id' | 'scale'>
+export type MadeArtwork = Omit<LoadedArtwork, 'id' | 'scale' | 'repair'>
 
 export interface ArtworkFile {
   name: string
   bytes: Uint8Array
+}
+
+/** A file of a saved project: at its saved size, and with the quick fix it was saved with. */
+export interface SavedArtworkFile extends ArtworkFile {
+  scale: number
+  /** the repaired drawing, as an SVG in the coordinates of the file */
+  repair?: { svg: string; done: FixCounts }
 }
 
 interface ArtworkStore {
@@ -47,15 +69,24 @@ interface ArtworkStore {
   setScale(id: string, scale: number): void
   clear(): void
   /**
+   * Put the quick fix's drawings in place of the ones it was made for. `from` are those: artwork
+   * that was loaded or changed while the fix was worked out is left alone. Says whether anything
+   * was put in place.
+   */
+  repair(from: FlatDoc[], fixed: (FixedDoc | null)[]): boolean
+  /** Back to the drawings as they were opened. */
+  unrepair(): void
+  /**
    * Put the files of a saved project in place of everything loaded, each at its saved size.
    * `whenRead` runs once the files are read, just before they are shown: the place to set the
    * settings that go with them, so that the two change together.
    * Resolves to what could not be read, as sentences for the user.
    */
-  restore(files: (ArtworkFile & { scale: number })[], whenRead?: () => void): Promise<string[]>
+  restore(files: SavedArtworkFile[], whenRead?: () => void): Promise<string[]>
 }
 
 let nextId = 1
+let nextRepair = 1
 
 function looksLikeSvg(bytes: Uint8Array): boolean {
   const head = new TextDecoder().decode(bytes.subarray(0, 2048)).replace(/^\uFEFF/, '')
@@ -91,6 +122,17 @@ async function readArtworkFile(name: string, bytes: Uint8Array): Promise<LoadedA
     throw new Error('Nothing in this SVG can be engraved. If it only contains text, convert the text to outlines first.')
   }
   return { id, name, kind: 'svg', bytes, doc, stats, scale: 1 }
+}
+
+/** A repaired drawing from a project, in place of the drawing of the file it was made from. */
+async function withRepair(artwork: LoadedArtwork, saved: { svg: string; done: FixCounts }): Promise<LoadedArtwork> {
+  const read = flattenSvg(parseSvg(saved.svg))
+  for (const img of collectImages(read.root)) await decodeImage(img.href)
+  const stats = countPaths(read.root)
+  if (stats.paths === 0 && stats.images === 0) throw new Error('nothing drawn')
+  // what reading the file had to say is still true of it
+  const doc: FlatDoc = { ...read, diagnostics: artwork.doc.diagnostics }
+  return { ...artwork, doc, stats, repair: { original: artwork.doc, done: saved.done, at: nextRepair++ } }
 }
 
 /** Keep the pixels of the images still in use, here and in the image worker. */
@@ -178,13 +220,52 @@ export const useArtwork = create<ArtworkStore>((set, get) => {
       setItems([])
       set({ error: null })
     },
+    repair(from, fixed) {
+      const items = get().items
+      if (items.length !== from.length || items.some((item, i) => item.doc !== from[i])) return false
+      let any = false
+      const next = items.map((item, i): LoadedArtwork => {
+        const made = fixed[i]
+        if (!made) return item
+        any = true
+        return {
+          ...item,
+          doc: made.doc,
+          stats: countPaths(made.doc.root),
+          repair: { original: item.repair?.original ?? item.doc, done: addCounts(item.repair?.done ?? {}, made.done), at: nextRepair++ }
+        }
+      })
+      if (!any) return false
+      setItems(next)
+      set({ error: null })
+      matchLogoShape(next[0])
+      return true
+    },
+    unrepair() {
+      const items = get().items
+      if (!items.some((item) => item.repair)) return
+      const next = items.map((item): LoadedArtwork => {
+        if (!item.repair) return item
+        const { repair, ...rest } = item
+        return { ...rest, doc: repair.original, stats: countPaths(repair.original.root) }
+      })
+      setItems(next)
+      set({ error: null })
+      matchLogoShape(next[0])
+    },
     async restore(files, whenRead) {
       set({ busy: true, error: null })
       const loaded: LoadedArtwork[] = []
       const failed: string[] = []
       for (const file of files) {
         try {
-          loaded.push({ ...(await readArtworkFile(file.name, file.bytes)), scale: file.scale })
+          const opened = { ...(await readArtworkFile(file.name, file.bytes)), scale: file.scale }
+          try {
+            loaded.push(file.repair ? await withRepair(opened, file.repair) : opened)
+          } catch {
+            loaded.push(opened)
+            failed.push(`The quick fix of ${file.name} could not be read from the project: it is opened as it was before the fix.`)
+          }
         } catch (e) {
           failed.push(`${file.name} could not be opened: ${message(e)}`)
         }

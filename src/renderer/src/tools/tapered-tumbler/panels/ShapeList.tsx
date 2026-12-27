@@ -12,7 +12,7 @@ import { Lead } from './shared'
 function describe(item: LoadedArtwork): string {
   if (item.kind === 'image') return `Image, ${item.doc.artboard.width} × ${item.doc.artboard.height} px`
   const { paths, images } = item.stats
-  return `${paths} path${paths === 1 ? '' : 's'}` + (images > 0 ? `, ${images} image${images === 1 ? '' : 's'}` : '')
+  return `${paths} path${paths === 1 ? '' : 's'}` + (images > 0 ? `, ${images} image${images === 1 ? '' : 's'}` : '') + (item.repair ? ', with the quick fix' : '')
 }
 
 /** The artwork of a pattern wrap: the list of shapes that are repeated. */

@@ -241,6 +241,18 @@ export function ringContains(ring: Ring, p: Pt): boolean {
 }
 
 /**
+ * Whether a ring lies inside another. The rings of a clean region do not cross, but they may
+ * touch, and a point where they touch counts either way: so a few points are asked about.
+ */
+function ringInside(inner: Ring, outer: Ring): boolean {
+  const n = inner.length
+  const asked = n <= 5 ? inner : [0, 1, 2, 3, 4].map((k) => inner[Math.floor((k * n) / 5)])
+  let inside = 0
+  for (const p of asked) if (ringContains(outer, p)) inside++
+  return 2 * inside > asked.length
+}
+
+/**
  * The separate pieces of a region: each outer ring with the holes that lie in
  * it. A shape inside a hole of another is a piece of its own.
  */
@@ -267,7 +279,19 @@ export function piecesOf(region: Region): Region[] {
     // the smallest outer ring around the hole is the one it belongs to
     let at = -1
     for (const i of index.meeting({ x: p.x, y: p.y, width: 0, height: 0 })) {
-      if ((at < 0 || i < at) && ringContains(outers[i].ring, p)) at = i
+      if ((at < 0 || i < at) && ringInside(hole, outers[i].ring)) at = i
+    }
+    if (at < 0) {
+      // A hole that follows the edge of its ring so closely that no point of it is clear of the edge: the
+      // smallest ring whose box holds the hole's. (Left out, the ring would count as filled right through.)
+      const within = boxOfPoints(hole)
+      if (within) {
+        for (const i of index.meeting(within)) {
+          const b = outers[i].box
+          const holds = b.x <= within.x + 1e-6 && b.y <= within.y + 1e-6 && b.x + b.width >= within.x + within.width - 1e-6 && b.y + b.height >= within.y + within.height - 1e-6
+          if ((at < 0 || i < at) && holds) at = i
+        }
+      }
     }
     if (at >= 0) pieces[at].push(hole)
   }

@@ -1,13 +1,21 @@
 /** Saving the tumbler tool's work as a project and opening it again. */
 
 import type { ToolProject } from '../../app/tool'
+import { serializeDoc } from '../../core/svg/serialize'
 import { useArtwork } from './artwork'
 import { BLANK_PROJECT, projectKey, projectSettings, readProjectData, settingsFromProject, writeProjectData } from './projectData'
 import { useSettings } from './store'
 
 export const tumblerProject: ToolProject = {
   write() {
-    return writeProjectData(useSettings.getState(), useArtwork.getState().items)
+    // a file the quick fix has repaired is kept as it was opened, with the repaired drawing beside it
+    const artwork = useArtwork.getState().items.map((item) => ({
+      name: item.name,
+      scale: item.scale,
+      bytes: item.bytes,
+      ...(item.repair ? { repair: { svg: serializeDoc(item.doc), done: item.repair.done } } : {})
+    }))
+    return writeProjectData(useSettings.getState(), artwork)
   },
 
   async read(data) {

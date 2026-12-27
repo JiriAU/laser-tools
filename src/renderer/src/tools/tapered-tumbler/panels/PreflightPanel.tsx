@@ -1,10 +1,12 @@
 import { CircleCheck, Info, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { addCounts, fixable } from '../../../core/preflight/fix'
 import { warningCount } from '../../../core/preflight/preflight'
-import { Note, Toggle } from '../../../ui/controls'
+import { Button, Note, Toggle } from '../../../ui/controls'
 import { usePipeline } from '../pipeline'
-import { CHECK_COLORS, describeFinding } from '../preflightText'
+import { CHECK_COLORS, describeFinding, describeFix } from '../preflightText'
 import { usePreflightView } from '../preflightView'
+import { quickFix, undoQuickFix, useQuickFix } from '../quickFix'
 import { useSettings } from '../store'
 import { useUnits } from '../units'
 import { SmallestLine } from './fields'
@@ -12,11 +14,14 @@ import { Lead } from './shared'
 
 /**
  * The artwork check: what in the loaded artwork will not engrave the way it
- * looks, each finding with its place in the flat preview. Nothing is changed
- * and nothing is held back: the file can be saved as it is.
+ * looks, each finding with its place in the flat preview. Nothing is held
+ * back: the file can be saved as it is. One press of Quick fix repairs what
+ * can be repaired here, and another takes the repair back.
  */
 export function PreflightPanel(): ReactNode {
-  const { check, checking, checkFailed, diagnostics, items, layout } = usePipeline()
+  const { check, checking, checkFailed, checkJob, diagnostics, items, layout } = usePipeline()
+  const fixing = useQuickFix((s) => s.busy)
+  const fixNote = useQuickFix((s) => s.note)
   const showChecks = useSettings((s) => s.view.showChecks)
   const tab = useSettings((s) => s.view.tab)
   const patchView = useSettings((s) => s.patchView)
@@ -36,6 +41,10 @@ export function PreflightPanel(): ReactNode {
   const findings = check?.findings ?? []
   const warnings = warningCount(check)
   const clean = check !== null && !checking && findings.length === 0 && diagnostics.length === 0
+  // the quick fix: what it has repaired in the loaded artwork, and whether anything is found that it repairs
+  const repaired = describeFix(items.reduce((sum, item) => (item.repair ? addCounts(sum, item.repair.done) : sum), {}))
+  const isFixed = items.some((item) => item.repair)
+  const canFix = checkJob !== null && findings.some((f) => fixable(f.kind))
   const pick = (kind: (typeof findings)[number]['kind']): void => {
     const next = focus === kind ? null : kind
     setFocus(next)
@@ -46,9 +55,45 @@ export function PreflightPanel(): ReactNode {
   return (
     <>
       <Lead>
-        What in the artwork will not engrave the way it looks. Nothing is changed and nothing stops you saving: fix what matters in your
-        drawing program and open the file again.
+        What in the artwork will not engrave the way it looks. Nothing stops you saving. Quick fix repairs here what it can; the rest is
+        for your drawing program.
       </Lead>
+
+      {isFixed && (
+        <div data-fix-done>
+          <Note tone="good">
+            Quick fix{repaired.length > 0 ? `: ${repaired.join(', ')}` : ' is in place'}. The file you opened is not changed.
+          </Note>
+        </div>
+      )}
+      {(canFix || isFixed) && (
+        <div className="flex flex-wrap gap-2">
+          {canFix && (
+            <span data-quick-fix={fixing ? 'busy' : 'ready'}>
+              <Button
+                variant="primary"
+                disabled={fixing || checking}
+                title={
+                  isFixed
+                    ? 'Repair what is still found, or found again since the settings changed'
+                    : 'Repair what can be repaired without asking: extra copies, the rectangle behind the design, open shapes, shapes on each other and thin parts'
+                }
+                onClick={() => checkJob && void quickFix(checkJob)}
+              >
+                {fixing ? 'Fixing…' : isFixed ? 'Try again' : 'Quick fix'}
+              </Button>
+            </span>
+          )}
+          {isFixed && (
+            <span data-undo-fix>
+              <Button disabled={fixing} title="Back to the artwork as it was opened" onClick={undoQuickFix}>
+                Undo the fix
+              </Button>
+            </span>
+          )}
+        </div>
+      )}
+      {fixNote && <Note tone="warn">{fixNote}</Note>}
 
       {checking && layout && (
         <p data-check="checking" className="m-0 text-[12px] text-faint">

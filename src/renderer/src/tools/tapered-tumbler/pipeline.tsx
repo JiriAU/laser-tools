@@ -69,6 +69,8 @@ export interface Pipeline {
   checking: boolean
   /** the artwork could not be checked */
   checkFailed: boolean
+  /** what the check is asked, for the quick fix, which is measured the same way; null while there is nothing to check */
+  checkJob: ArtworkCheckJob | null
   /**
    * The same job drawn for another layout, such as the same design on another tumbler:
    * warped paths and the images still to warp. With names in bulk, the name in the preview.
@@ -124,6 +126,7 @@ const EMPTY: Pipeline = {
   check: null,
   checking: false,
   checkFailed: false,
+  checkJob: null,
   drawFor: null
 }
 
@@ -425,9 +428,10 @@ export function PipelineProvider(props: { children: ReactNode }): ReactNode {
       check,
       checking,
       checkFailed,
+      checkJob: toCheck,
       drawFor
     }
-  }, [base, vector, fixed, raster, rasterBusy, artwork, items, namesOn, names, zoneHits, check, checking, checkFailed, drawFor])
+  }, [base, vector, fixed, raster, rasterBusy, artwork, items, namesOn, names, zoneHits, check, checking, checkFailed, toCheck, drawFor])
 
   return <Context.Provider value={value}>{props.children}</Context.Provider>
 }

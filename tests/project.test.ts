@@ -255,6 +255,23 @@ describe('tumbler project', () => {
     ])
   })
 
+  it('keeps the quick fix of the artwork check beside the file it was made from', () => {
+    const repair = { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg>', done: { overlap: 3, thin: 1 } }
+    const data = writeProjectData(DEFAULTS, [
+      { name: 'logo.svg', scale: 1, bytes: svg, repair },
+      { name: 'plain.svg', scale: 1, bytes: svg }
+    ])
+    const back = readProjectData(readProjectFile(writeProjectFile({ tool: 'tapered-tumbler', data }, '0.0.0')).data)
+    expect(back.problems).toEqual([])
+    expect(back.artwork).toEqual([
+      { name: 'logo.svg', scale: 1, bytes: svg, repair },
+      { name: 'plain.svg', scale: 1, bytes: svg }
+    ])
+    // what is no fix is left out, and counts that are none are dropped: the file still opens
+    const odd = { ...data, artwork: [{ ...data.artwork[0], fixed: { svg: 7 } }, { ...data.artwork[1], fixed: { svg: repair.svg, done: { thin: 'many', overlap: 2, other: 5 } } }] }
+    expect(readProjectData(JSON.parse(JSON.stringify(odd))).artwork.map((a) => a.repair)).toEqual([undefined, { svg: repair.svg, done: { overlap: 2 } }])
+  })
+
   it('refuses data that is not a tumbler project, or is from a newer version', () => {
     expect(() => readProjectData({})).toThrow(/damaged/)
     expect(() => readProjectData({ settings: [] })).toThrow(/damaged/)
@@ -274,6 +291,11 @@ describe('tumbler project', () => {
     expect(projectKey(base, [{ id: 'art-1', scale: 1.5 }])).not.toBe(key)
     expect(projectKey(base, [{ id: 'art-2', scale: 1 }])).not.toBe(key)
     expect(projectKey(base, [])).not.toBe(key)
+    // the quick fix changes the artwork, and undoing it gives the project it was before
+    const fixed = projectKey(base, [{ id: 'art-1', scale: 1, repair: { at: 3 } }])
+    expect(fixed).not.toBe(key)
+    expect(projectKey(base, [{ id: 'art-1', scale: 1, repair: { at: 4 } }])).not.toBe(fixed)
+    expect(projectKey(base, [{ id: 'art-1', scale: 1, repair: undefined }])).toBe(key)
     // what belongs to the app does not make a project different
     const a = worked()
     const b = { ...a, units: 'mm' as const, output: { ...a.output, mirror: false }, view: { ...a.view, tab: '2d' as const } }

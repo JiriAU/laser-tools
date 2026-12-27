@@ -152,7 +152,7 @@ A logo, a continuous wrap and a pattern wrap all work; with names in bulk, the n
 
 ### Artwork check
 
-A drawing program and a laser read a drawing differently. The check goes through the artwork that is open, at the size it is engraved, and lists what will not come out the way it looks. Each finding says why it matters and what to do in the drawing program. Nothing is changed in the artwork, and nothing stops you saving: the Export section only says how many warnings there are.
+A drawing program and a laser read a drawing differently. The check goes through the artwork that is open, at the size it is engraved, and lists what will not come out the way it looks. Each finding says why it matters and what to do in the drawing program. Nothing is changed in the artwork unless you press Quick fix, and nothing stops you saving: the Export section only says how many warnings there are.
 
 - **The same shape twice**: a shape that lies exactly on another, filled on filled or line on line. It looks like one and burns twice.
 - **Filled shapes that overlap**: a laser engraves every filled shape, whatever its colour and whatever lies on top, so the crossing burns twice, or in some laser programs not at all. A white shape drawn on a black one to make a hole is found this way. Each crossing is marked.
@@ -163,11 +163,13 @@ A drawing program and a laser read a drawing differently. The check goes through
 - **Lines**: a note, not a warning. A laser follows a line once along its middle, as a thin scored line; the width it is drawn at is not engraved. For a line of that width, turn it into an outline in the drawing program first.
 - **In the preview**: the warnings are marked in the flat preview, on the artwork and where it lands in the laser file. A place too small to see has a ring around it. Click a finding to see only its places.
 - **After a change**: the check is worked out in the background, so the window never waits for it. Artwork of thousands of shapes takes a second or more to look through: until then the list is greyed and says it is checking again, and the marks come back in the preview when it is done.
+- **Quick fix**: one press repairs what can be repaired without asking you anything. Extra copies of a shape and the rectangle behind the design are taken out. Open filled shapes are closed. Filled shapes that lie on each other are parted the way the drawing looks: every shape keeps what is seen of it, shapes of one colour become one shape, and a white shape, which a laser cannot engrave as white, cuts its place out of what lies under it and goes. Thin parts are widened to a little over the laser's line, at the size they have on the tumbler. Lines are left as they are drawn, and a picture with too few pixels needs a better picture. Shapes with nothing wrong are not touched. Artwork of a thousand shapes takes a second or two, worked out in the background.
+- **Undo the fix, Try again**: the file you opened is never changed, on disk or in the app: "Undo the fix" brings the artwork back as it was opened. When something is found again later, after the tumbler or the size of the design has changed, "Try again" repairs that too. A project saves the file as it was opened with the repaired drawing beside it, so the fix can still be undone after the project is opened again.
 - **The laser's line**: "Smallest line the laser draws" is the width of the laser's spot, 0.1 mm to begin with. xTool gives 0.08 by 0.06 mm for the S1's 20 W module and 0.08 by 0.10 mm for the 40 W. It is a setting of the app, also in the Settings window.
 
 What the reader had to skip or change when it opened the file (live text, masks, gradients) is listed here too, under "From reading the file".
 
-How a laser program treats overlaps and lines is described as laser programs do in general. It was not checked against xTool Studio with a file.
+How a laser program treats overlaps and lines is described as laser programs do in general. It was not checked against xTool Studio with a file. Look at the preview after a quick fix: colours that lay on each other as shades of one picture are engraved as separate shapes side by side, as they would have been without it.
 
 ### Proof picture
 

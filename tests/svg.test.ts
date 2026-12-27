@@ -2,11 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { emptyBox, extendBox } from '../src/renderer/src/core/bezier/cubic'
 import { type LayoutInput, computeLayout } from '../src/renderer/src/core/geometry'
+import { fixDrawing } from '../src/renderer/src/core/preflight/fix'
+import { preflight } from '../src/renderer/src/core/preflight/preflight'
 import { fitMatrix, placeDocument, transformGroup, warpGroup } from '../src/renderer/src/core/svg/document'
 import { contentBox, countPaths, flattenSvg } from '../src/renderer/src/core/svg/flatten'
 import { parseSvg } from '../src/renderer/src/core/svg/parse'
 import { parsePathData, toPathData } from '../src/renderer/src/core/svg/pathData'
-import { orient, serializeSvg } from '../src/renderer/src/core/svg/serialize'
+import { orient, serializeDoc, serializeSvg } from '../src/renderer/src/core/svg/serialize'
 import { parseCss } from '../src/renderer/src/core/svg/style'
 import { warpPattern } from '../src/renderer/src/core/svg/patternWarp'
 import { designTemplate, testMotif, testPattern } from '../src/renderer/src/core/svg/template'
@@ -329,6 +331,37 @@ describe('placing, warping and writing', () => {
     expect(write(false)).not.toContain('image-rendering')
     // the mark does not get in the way of reading the file back
     expect(flattenSvg(parseSvg(write(true))).diagnostics).toEqual([])
+  })
+
+  it('writes a drawing out whole, so that it reads back as the drawing it was', () => {
+    const doc = flattenSvg(
+      parseSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 2.5 120 80" width="60mm" height="40mm">
+        <g><rect x="10" y="10" width="60" height="40" fill="#cc0000"/><circle cx="70" cy="50" r="20" fill="#0033cc"/></g>
+        <path d="M5 70h100" fill="none" stroke="#000" stroke-width="0.5"/>
+        <rect x="20" y="60" width="50" height="0.1"/>
+        <image href="data:image/png;base64,AAAA" x="80" y="5" width="20" height="10"/>
+      </svg>`)
+    )
+    const back = flattenSvg(parseSvg(serializeDoc(doc)))
+    expect(back.diagnostics).toEqual([])
+    expect(back.artboard).toEqual(doc.artboard)
+    expect(back.physicalMm).toEqual(doc.physicalMm)
+    // to the last decimal that is written: written again, it is the same file
+    expect(back.root.children).toHaveLength(doc.root.children.length)
+    expect(serializeDoc(back)).toBe(serializeDoc(doc))
+    // without a size in millimetres none is made up
+    expect(flattenSvg(parseSvg(serializeDoc({ ...doc, physicalMm: null }))).physicalMm).toBeNull()
+
+    // the quick fix of the artwork check is kept this way: read back, there is as little to find as before it was written
+    const options = { minLine: 0.2, dpi: 300, scaleAt: () => 1, pixelsOf: () => null }
+    expect(preflight(doc.root, options).findings.map((f) => f.kind)).toEqual(['overlap', 'thin', 'stroke'])
+    const fixed = fixDrawing(doc.root, IDENTITY, options)
+    expect(fixed.done).toEqual({ overlap: 1, thin: 1 })
+    const kept = flattenSvg(parseSvg(serializeDoc({ ...doc, root: fixed.root })))
+    expect(kept.diagnostics).toEqual([])
+    expect(preflight(kept.root, options)).toEqual(preflight(fixed.root, options))
+    expect(preflight(kept.root, options).findings.map((f) => f.kind)).toEqual(['stroke'])
+    expect(fixDrawing(kept.root, IDENTITY, options).done).toEqual({})
   })
 
   it('builds a design template with guides', () => {

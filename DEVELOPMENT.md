@@ -87,7 +87,7 @@ src/renderer/src/core      calculations, no interface code
   svg/                     reading, flattening, warping and writing SVG
   raster/                  image warping, photos as greys, tone and sharpening, dots, cropping, and writing PNG
   lineart/                 a photo as vector marks: halftone dots, hatch, crosshatch, a spiral, stipple
-  preflight/               the artwork check: duplicates, overlaps, open fills, thin parts, coarse pictures, lines; and the check of artwork on a tumbler from plain data, as the background worker runs it
+  preflight/               the artwork check: duplicates, overlaps, open fills, thin parts, coarse pictures, lines; its quick fix (fix.ts), which repairs a drawing in its own coordinates and leaves the shapes with nothing wrong as the same objects; and the check and the fix of artwork on a tumbler from plain data, as the background worker runs them
   patterns/                patterns for a sheet whose two side edges meet: the eight kinds, and the sheet as shapes or as lines
   genart/                  single generated pieces: mandalas, spirograph curves, mazes, Celtic knots, and the outputs they share
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
@@ -130,7 +130,7 @@ src/renderer/src/tools     one folder per tool
   star-map/                star maps
   jig-layout/              jigs for batches of flat items
   kerf-gauge/              the kerf test and fit gauge
-src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art, stencil) and the tumbler's artwork check are worked out there, off the window's thread
+src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art, stencil) and the tumbler's artwork check and its quick fix are worked out there, off the window's thread
 src/renderer/src/ui        shared controls, the menu, the dialog, the side panel and the flat preview
 src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts, the search for a place)
 tests/                     unit tests for everything under core, for project files (every tool's, in toolProject.test.ts) and for updates
@@ -155,3 +155,14 @@ A tool describes its project in `tools/<tool>/project.ts` with `settingsProject`
 A project must not change by itself after it was opened: a component that tidies a setting when it is shown makes a project that was just opened look changed. The smoke check opens and saves a project in every tool and reports that.
 
 `tests/toolProject.test.ts` loads every tool's project and checks that it starts untouched, comes back from its own file the same, and refuses a damaged file without changing anything. A new tool is covered by it as soon as it is in the registry; add a case of its own when it has a piece.
+
+### The quick fix of the artwork check
+
+`core/preflight/fix.ts` repairs what the check finds, with the check's own functions (`findDuplicates`, `backgroundAmong`, `overlapPlaces`, `thinPlaces` in `preflight.ts`), so that the two cannot come to disagree about what is wrong. The rules it keeps:
+
+- A shape with nothing wrong stays the same object in the repaired drawing, and the drawing stays in its own coordinates: the fix measures through the matrix the artwork is placed with and writes back through its inverse. Only what was repaired is redrawn.
+- A repaired shape is written as curves fitted with `regionToCurves(region, tolerance, true)`. The third argument is the exact fit, for geometry that is checked again afterwards: the ordinary fit may bend a long side by a few hundredths of a millimetre, which is nothing for a cut line and enough to make a widened hairline thin again. Later passes of the widening look at each shape as the curves it will be written as (`settle`), for the same reason.
+- Thin parts are widened in up to three passes, never into a shape of another colour, and shapes of one colour that a widening reaches are joined. After the fix the check must find nothing the fix repairs: `tests/artworkFix.test.ts` holds it to that, and a second fix of a fixed drawing must give the drawing back unchanged.
+- It runs in the background worker (job `artworkFix`, `fixOnTumbler` in `onTumbler.ts`), from the same plain data as the check.
+
+The tumbler's artwork store keeps the drawing as it was opened next to the repaired one (`repair` on a loaded file), and the file's bytes are never changed. A project saves those bytes with the repaired drawing beside them as an SVG (`fixed` on an artwork entry, written with `serializeDoc`): this is the one place where a project holds something made from a file, because the fix depends on the tumbler and the laser's line at the time it was pressed and must not change by itself when the project is opened.
