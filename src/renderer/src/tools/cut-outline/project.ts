@@ -7,6 +7,7 @@ import { CUT_OUTLINE_DEFAULTS, type CutOutlineSettings, useCutArtwork, useCutOut
 const artwork = filePiece({
   id: 'artwork',
   what: 'The artwork',
+  session: useCutArtwork,
   watch: (onChange) => useCutArtwork.subscribe(onChange),
   get() {
     const a = useCutArtwork.getState()

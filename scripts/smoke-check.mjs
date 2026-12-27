@@ -369,7 +369,7 @@ try {
   const url = await evaluate('location.href')
   check('loads from disk', url.startsWith('file:'), url)
   const menus = await evaluate(`[...document.querySelectorAll('[role="menubar"] [data-menu]')].map((b) => b.textContent).join(',')`)
-  check('menu bar rendered', menus === 'File,View,Help', menus)
+  check('menu bar rendered', menus === 'File,Edit,View,Help', menus)
   const layout = await evaluate(`${PANELS} + ' | ' + [...document.querySelectorAll('section[data-section]')].map((s) => s.dataset.section.split('.')[1]).join(',')`)
   check('side panels rendered', layout === 'left:true right:true | tumbler,zones,design,rotary,artwork,names,template,check,export,proof', layout)
   check('flat preview drawn', await evaluate(`!!document.querySelector('svg[role="img"] path')`))
@@ -509,6 +509,97 @@ try {
     'the quick fix of the artwork check repairs what it can in one press, and is undone in another',
     quickFix === 'Quick fix,stroke,none,false,true' && unfixed === 'Undo the fix,duplicate overlap open-fill thin stroke,4,false,Quick fix',
     `${quickFix} then ${unfixed}`
+  )
+
+  // Undo and redo. The quick fix and its undo above were two steps: the way back leads through them, to the
+  // artwork with the fix and then to the artwork as it was opened, and forward again. Then a setting is
+  // changed and taken back by the buttons, the keys and the Edit menu; a number that is being typed is
+  // taken first; and where text is typed, Ctrl+Z is left to the field.
+  const STEPS = `document.querySelector('[data-history]').dataset.history`
+  const BACK = `Number(${STEPS}.split(',')[0])`
+  const FORWARD = `Number(${STEPS}.split(',')[1])`
+  const DESIGN = `document.querySelector('[role="radiogroup"][aria-label="Design type"] [aria-checked="true"]')?.textContent`
+  const FIXED = `(document.querySelector('[data-fix-done]') ? 'fixed' : 'as opened')`
+  const undoing = await evaluate(`(async () => {
+    const seen = []
+    const back = ${BACK}
+    const undo = document.querySelector('button[aria-label="Undo"]')
+    const redo = document.querySelector('button[aria-label="Redo"]')
+    document.querySelector('section[data-section="tapered-tumbler.check"] button[aria-expanded]').click()
+    ${WAIT(200)}
+    seen.push(${FIXED} + ' ' + redo.disabled)
+    // back through the undo of the fix, and through the fix
+    undo.click()
+    ${WAIT(300)}
+    seen.push(${FIXED})
+    undo.click()
+    ${WAIT(300)}
+    seen.push(${FIXED} + ' ' + (${BACK} - back) + ' ' + ${FORWARD})
+    redo.click()
+    ${WAIT(300)}
+    redo.click()
+    ${WAIT(300)}
+    seen.push(${FIXED} + ' ' + (${BACK} - back) + ' ' + redo.disabled)
+    document.querySelector('section[data-section="tapered-tumbler.check"] button[aria-expanded]').click()
+    // a setting, by the keys
+    const design = ${DESIGN}
+    const other = design === 'Logo' ? 'Continuous wrap' : 'Logo'
+    Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Design type"] button')).find((b) => b.textContent === other).click()
+    ${WAIT(400)}
+    seen.push((${DESIGN} === other) + ' ' + (${BACK} - back))
+    ${KEY({ key: 'z', ctrlKey: true })}
+    ${WAIT(300)}
+    seen.push(String(${DESIGN} === design))
+    ${KEY({ key: 'y', ctrlKey: true })}
+    ${WAIT(300)}
+    seen.push(String(${DESIGN} === other))
+    ${KEY({ key: 'z', ctrlKey: true })}
+    ${WAIT(300)}
+    ${KEY({ key: 'Z', ctrlKey: true, shiftKey: true })}
+    ${WAIT(300)}
+    seen.push((${DESIGN} === other) + ' ' + redo.disabled)
+    // and by the Edit menu
+    await ${MENU_ITEM('edit', 'Undo')}
+    seen.push((${DESIGN} === design) + ' ' + (${BACK} - back) + ' ' + ${FORWARD})
+    return seen.join(' | ')
+  })()`)
+  const typing = await evaluate(`(async () => {
+    const seen = []
+    const back = ${BACK}
+    const press = (on) => !on.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))
+    // a number typed and not yet taken: Ctrl+Z takes it as a step and takes that step back
+    const rim = [...document.querySelectorAll('label')].find((e) => e.textContent.trim() === 'Rim diameter').parentElement.querySelector('input')
+    const was = rim.value
+    rim.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(rim, '77')
+    rim.dispatchEvent(new Event('input', { bubbles: true }))
+    const taken = press(rim)
+    ${WAIT(300)}
+    seen.push([taken, rim.value === was, document.activeElement !== rim, ${BACK} - back].join(' '))
+    ${KEY({ key: 'y', ctrlKey: true })}
+    ${WAIT(300)}
+    seen.push(rim.value)
+    ${KEY({ key: 'z', ctrlKey: true })}
+    ${WAIT(300)}
+    seen.push(String(rim.value === was))
+    // where text is typed, Ctrl+Z is the field's own and the project is left alone
+    const steps = ${STEPS}
+    const left = []
+    for (const tag of ['input', 'textarea']) {
+      const field = document.body.appendChild(document.createElement(tag))
+      field.focus()
+      left.push(!press(field))
+      field.remove()
+    }
+    ${WAIT(300)}
+    seen.push(left.join(' ') + ' ' + (${STEPS} === steps))
+    return seen.join(' | ')
+  })()`)
+  check(
+    'undo and redo go back and forward through the changes, by the buttons, the keys and the Edit menu',
+    undoing === 'as opened true | fixed | as opened -2 2 | as opened 0 true | true 1 | true | true | true true | true 0 1' &&
+      typing === 'true true true 0 | 77 | true | true true true',
+    `${undoing} then ${typing}`
   )
 
   const images = await evaluate(`(async () => {

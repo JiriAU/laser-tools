@@ -17,6 +17,7 @@ function readCrop(saved: unknown): Crop {
 const photo = filePiece({
   id: 'photo',
   what: 'The photo',
+  session: usePhoto,
   watch: (onChange) => usePhoto.subscribe(onChange),
   get() {
     const { photo: open, crop } = usePhoto.getState()

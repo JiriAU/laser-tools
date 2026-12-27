@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import { type OpenedProject, PROJECT_EXTENSION, type RecentProject } from '../../../shared/api'
 import { errorText, platform } from '../platform'
 import { useApp } from './appStore'
+import { forgetHistory, noteChange, redo, resetHistory, trackHistory, undo } from './history'
 import { readProjectFile, writeProjectFile } from './projectFile'
 import type { ToolDefinition, ToolProject } from './tool'
 import { TOOLS } from './toolRegistry'
@@ -76,7 +77,7 @@ const clean = new Map<string, string>()
 const followed = new Map<string, () => void>()
 let answer: ((a: Answer) => void) | null = null
 
-function refreshDirty(tool: ToolDefinition): void {
+function refreshDirty(tool: ToolDefinition, key?: string): void {
   const project = tool.project.ready()
   if (!project) return
   let was = clean.get(tool.id)
@@ -84,7 +85,7 @@ function refreshDirty(tool: ToolDefinition): void {
     was = project.blankKey()
     clean.set(tool.id, was)
   }
-  const key = project.key()
+  key ??= project.key()
   const dirty = !(project.same ? project.same(key, was) : key === was)
   if (dirty !== openOf(tool.id).dirty) setOpen(tool.id, { dirty })
 }
@@ -97,9 +98,15 @@ function refreshDirty(tool: ToolDefinition): void {
 async function follow(tool: ToolDefinition): Promise<ToolProject> {
   const project = await tool.project.load()
   if (!followed.has(tool.id)) {
+    // undo starts here: there is no way back into what the tool was set to before it was first shown
+    trackHistory(tool.id, project)
     followed.set(
       tool.id,
-      project.watch(() => refreshDirty(tool))
+      project.watch(() => {
+        const key = project.key()
+        refreshDirty(tool, key)
+        noteChange(tool.id, key)
+      })
     )
     refreshDirty(tool)
   }
@@ -169,6 +176,7 @@ export async function newProject(): Promise<void> {
     const project = await follow(tool)
     if (!(await mayDiscard(tool))) return
     project.clear()
+    resetHistory(tool.id)
     setOpen(tool.id, { name: null, path: null })
     useProject.setState({ notice: null })
     markClean(tool, project)
@@ -197,6 +205,7 @@ async function open(pick: () => Promise<OpenedProject | null>): Promise<void> {
     if (!(await mayDiscard(tool))) return
     useProject.setState({ busy: 'open' })
     const problems = await project.read(content.data)
+    resetHistory(tool.id)
     useApp.getState().setTool(tool.id)
     setOpen(tool.id, { name: file.name, path: file.path })
     useProject.setState({
@@ -263,6 +272,30 @@ export function saveProject(saveAs = false): Promise<boolean> {
   return saveWith(activeTool(), saveAs)
 }
 
+/**
+ * Edit > Undo and Redo, for the project of the tool on screen. A number that is being typed is
+ * taken first, as when its field is left: it is then the step that is undone.
+ */
+async function step(back: boolean): Promise<void> {
+  if (!idle()) return
+  const tool = activeTool()
+  const field = document.activeElement
+  if (field instanceof HTMLInputElement && field.inputMode === 'decimal') field.blur()
+  try {
+    await (back ? undo(tool.id) : redo(tool.id))
+  } catch (e) {
+    failed(back ? 'The last step could not be undone.' : 'The step could not be done again.', e)
+  }
+}
+
+export function undoProject(): Promise<void> {
+  return step(true)
+}
+
+export function redoProject(): Promise<void> {
+  return step(false)
+}
+
 export function dismissNotice(): void {
   useProject.setState({ notice: null })
 }
@@ -324,6 +357,7 @@ export function startProjects(): () => void {
     stopTool()
     for (const stop of followed.values()) stop()
     followed.clear()
+    forgetHistory()
     stopGuard()
     stopClose()
   }

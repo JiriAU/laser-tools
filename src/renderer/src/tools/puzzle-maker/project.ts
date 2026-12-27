@@ -9,6 +9,7 @@ import { PUZZLE_DEFAULTS, type PuzzleSettings, usePuzzle, usePuzzlePicture } fro
 const picture = filePiece({
   id: 'picture',
   what: 'The picture',
+  session: usePuzzlePicture,
   watch: (onChange) => usePuzzlePicture.subscribe(onChange),
   get() {
     const open = usePuzzlePicture.getState().picture

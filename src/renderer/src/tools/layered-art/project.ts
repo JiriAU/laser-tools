@@ -19,6 +19,7 @@ function readLayers(saved: unknown): Record<string, number | null> {
 const design = filePiece({
   id: 'design',
   what: 'The design',
+  session: useLayeredArtwork,
   watch: (onChange) => useLayeredArtwork.subscribe(onChange),
   get() {
     const a = useLayeredArtwork.getState()

@@ -8,6 +8,7 @@ import { GENERATED_ART_DEFAULTS, type GeneratedArtSettings, OUTPUTS, useGenerate
 const motif = filePiece({
   id: 'motif',
   what: 'The motif',
+  session: useMotif,
   watch: (onChange) => useMotif.subscribe(onChange),
   get() {
     const m = useMotif.getState()

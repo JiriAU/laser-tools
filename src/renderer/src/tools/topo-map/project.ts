@@ -1,7 +1,7 @@
 /** Saving the topographic map tool's work as a project and opening it again. */
 
 import { withMaterial } from '../../app/projectMaterial'
-import { type ProjectPiece, fileKey, isRecord, settingsProject } from '../../app/toolProject'
+import { fileKey, isRecord, kept, type ProjectPiece, settingsProject } from '../../app/toolProject'
 import { withoutPlaceList } from '../../core/places/used'
 import { heightsFromJson, heightsToJson, sampleData } from './data'
 import { TOPO_SETTINGS, type TopoSettings, useTopoData, useTopo } from './store'
@@ -24,7 +24,8 @@ const heights: ProjectPiece = {
     const data = useTopoData.getState().data
     return data ? (data.key === 'sample' ? 'sample' : fileKey(data.grid)) : null
   },
-  watch: (onChange) => useTopoData.subscribe(onChange)
+  watch: (onChange) => useTopoData.subscribe(onChange),
+  ...kept(useTopoData)
 }
 
 export const topoProject = settingsProject<TopoSettings>({

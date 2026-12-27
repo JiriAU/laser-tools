@@ -9,6 +9,7 @@ import { JIG_DEFAULTS, type JigSettings, type Outline, useJig, useJigOutline } f
 const outline = filePiece({
   id: 'outline',
   what: 'The item outline',
+  session: useJigOutline,
   watch: (onChange) => useJigOutline.subscribe(onChange),
   get() {
     const o = useJigOutline.getState()

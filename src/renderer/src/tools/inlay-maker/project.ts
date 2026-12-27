@@ -17,6 +17,7 @@ function readChoices(saved: unknown): Record<string, ColourChoice> {
 const design = filePiece({
   id: 'design',
   what: 'The design',
+  session: useInlayArtwork,
   watch: (onChange) => useInlayArtwork.subscribe(onChange),
   get() {
     const a = useInlayArtwork.getState()

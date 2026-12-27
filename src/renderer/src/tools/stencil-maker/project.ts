@@ -3,7 +3,7 @@
 import { readDrawing } from '../../app/drawing'
 import { fontSettings } from '../../app/projectFont'
 import { withMaterial } from '../../app/projectMaterial'
-import { filePiece, isNumber, isRecord, numberOr, type ProjectPiece, settingsProject, withoutEnding } from '../../app/toolProject'
+import { filePiece, isNumber, isRecord, kept, numberOr, type ProjectPiece, settingsProject, withoutEnding } from '../../app/toolProject'
 import type { Pt } from '../../core/bezier/cubic'
 import type { Bridge } from '../../core/shape/stencil'
 import { type HandBridges, STENCIL_DEFAULTS, type StencilSettings, artworkKey, useStencil, useStencilWork } from './store'
@@ -11,6 +11,7 @@ import { type HandBridges, STENCIL_DEFAULTS, type StencilSettings, artworkKey, u
 const artwork = filePiece({
   id: 'artwork',
   what: 'The artwork',
+  session: useStencilWork,
   watch: (onChange) => useStencilWork.subscribe(onChange),
   get() {
     const w = useStencilWork.getState()
@@ -67,7 +68,8 @@ const bridges: ProjectPiece = {
     const w = useStencilWork.getState()
     return w.byHand ? [w.byHand.scale, w.byHand.bridges] : null
   },
-  watch: (onChange) => useStencilWork.subscribe(onChange)
+  watch: (onChange) => useStencilWork.subscribe(onChange),
+  ...kept(useStencilWork)
 }
 
 export const stencilProject = settingsProject<StencilSettings>({

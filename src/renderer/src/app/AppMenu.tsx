@@ -1,8 +1,9 @@
-import { Settings, Zap } from 'lucide-react'
+import { Redo2, Settings, Undo2, Zap } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { isDesktop } from '../platform'
 import { type MenuDefinition, type MenuEntry, MenuBar } from '../ui/Menu'
 import { useApp } from './appStore'
+import { useHistory } from './history'
 import { PANEL_SHORTCUT } from './Panels'
 import {
   activeTool,
@@ -11,7 +12,9 @@ import {
   newProject,
   openProject,
   openRecentProject,
+  redoProject,
   saveProject,
+  undoProject,
   useOpenProject,
   useProject
 } from './project'
@@ -49,6 +52,11 @@ export function AppMenu(props: {
   const setTool = useApp((s) => s.setTool)
   // every tool keeps projects; the commands wait while one is at work
   const noProjects = busy !== null
+  // the steps back and forward in the project of the tool on screen
+  const onScreen = activeTool().id
+  const steps = useHistory((s) => s.steps[onScreen])
+  const noUndo = noProjects || !steps || steps.back === 0
+  const noRedo = noProjects || !steps || steps.forward === 0
 
   const file: MenuEntry[] = [
     { kind: 'item', label: 'New project', shortcut: 'Ctrl+N', disabled: noProjects, onSelect: () => void newProject() },
@@ -84,6 +92,14 @@ export function AppMenu(props: {
   const menus: MenuDefinition[] = [
     { id: 'file', label: 'File', entries: file },
     {
+      id: 'edit',
+      label: 'Edit',
+      entries: [
+        { kind: 'item', label: 'Undo', shortcut: 'Ctrl+Z', disabled: noUndo, title: 'Take back the last change to this tool’s project', onSelect: () => void undoProject() },
+        { kind: 'item', label: 'Redo', shortcut: 'Ctrl+Y', disabled: noRedo, title: 'Make the change that was taken back again', onSelect: () => void redoProject() }
+      ]
+    },
+    {
       id: 'view',
       label: 'View',
       entries: [
@@ -117,6 +133,28 @@ export function AppMenu(props: {
         </div>
       </div>
       <MenuBar menus={menus} ariaLabel="Application menu" />
+      <div className="ml-2 flex items-center gap-0.5" data-history={`${steps?.back ?? 0},${steps?.forward ?? 0}`}>
+        <button
+          type="button"
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+          disabled={noUndo}
+          onClick={() => void undoProject()}
+          className="flex h-6 w-7 items-center justify-center rounded text-muted hover:bg-raised hover:text-text disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted"
+        >
+          <Undo2 size={15} />
+        </button>
+        <button
+          type="button"
+          aria-label="Redo"
+          title="Redo (Ctrl+Y)"
+          disabled={noRedo}
+          onClick={() => void redoProject()}
+          className="flex h-6 w-7 items-center justify-center rounded text-muted hover:bg-raised hover:text-text disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-muted"
+        >
+          <Redo2 size={15} />
+        </button>
+      </div>
 
       {/* the project of the tool on screen, in the middle of the bar whatever stands beside it */}
       <div className="pointer-events-none absolute inset-x-0 flex justify-center">

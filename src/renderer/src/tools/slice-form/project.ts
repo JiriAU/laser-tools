@@ -9,6 +9,7 @@ import { SLICE_DEFAULTS, type SliceFormSettings, useSliceForm, useSliceModel } f
 const model = filePiece({
   id: 'model',
   what: 'The 3D model',
+  session: useSliceModel,
   watch: (onChange) => useSliceModel.subscribe(onChange),
   get() {
     const m = useSliceModel.getState().model

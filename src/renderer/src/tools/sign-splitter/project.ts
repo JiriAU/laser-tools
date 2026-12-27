@@ -9,6 +9,7 @@ import { SPLITTER_DEFAULTS, type SplitterSettings, useSplitDesign, useSplitter }
 const design = drawingPiece({
   id: 'design',
   what: 'The design',
+  session: useSplitDesign,
   watch: (onChange) => useSplitDesign.subscribe(onChange),
   get: () => useSplitDesign.getState().design,
   set: (design) => useSplitDesign.getState().set(design)

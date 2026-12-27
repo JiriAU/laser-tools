@@ -10,6 +10,7 @@ import { ORNAMENT_SETTINGS, type OrnamentSettings, useOrnament, useOrnamentArt }
 const art = drawingPiece({
   id: 'artwork',
   what: 'The artwork',
+  session: useOrnamentArt,
   watch: (onChange) => useOrnamentArt.subscribe(onChange),
   get: () => useOrnamentArt.getState().art,
   set: (art) => useOrnamentArt.getState().set(art),

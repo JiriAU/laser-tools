@@ -15,6 +15,7 @@ function readPart(saved: Record<string, unknown>): { from: number; to: number } 
 const recording = filePiece({
   id: 'recording',
   what: 'The recording',
+  session: useRecording,
   watch: (onChange) => useRecording.subscribe(onChange),
   get() {
     const rec = useRecording.getState()

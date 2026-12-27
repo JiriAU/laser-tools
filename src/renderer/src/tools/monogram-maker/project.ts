@@ -8,6 +8,7 @@ import { MONOGRAM_DEFAULTS, type MonogramSettings, useMonogram, useOwnFrame } fr
 const frame = filePiece({
   id: 'frame',
   what: 'The frame',
+  session: useOwnFrame,
   watch: (onChange) => useOwnFrame.subscribe(onChange),
   get() {
     const f = useOwnFrame.getState()

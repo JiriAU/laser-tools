@@ -4,7 +4,7 @@ import { placeArtwork } from '../core/shape/cutOutline'
 import { flattenSvg } from '../core/svg/flatten'
 import { parseSvg } from '../core/svg/parse'
 import type { FlatDoc } from '../core/svg/types'
-import { type ProjectPiece, type SourceFile, filePiece, textOf } from './toolProject'
+import { type ProjectPiece, type SessionStore, type SourceFile, filePiece, textOf } from './toolProject'
 
 /** Reads an SVG file as a drawing. Throws, in words for the user, when nothing in it is drawn. */
 export function readDrawing(file: SourceFile): FlatDoc {
@@ -30,6 +30,8 @@ export function drawingPiece(options: {
   id: string
   /** what it is, for a sentence: "The logo" */
   what: string
+  /** the store that holds the drawing while it is open, for undo and redo */
+  session: SessionStore
   watch(onChange: () => void): () => void
   get(): OpenedDrawing | null
   set(drawing: OpenedDrawing | null): void
@@ -38,6 +40,7 @@ export function drawingPiece(options: {
   return filePiece({
     id: options.id,
     what: options.what,
+    session: options.session,
     watch: options.watch,
     get() {
       const drawing = options.get()

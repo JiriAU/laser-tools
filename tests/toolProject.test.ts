@@ -253,13 +253,15 @@ function pieceFor(h: ReturnType<typeof holder>, withSample = true): ReturnType<t
     h.opened = opened
     h.listeners.forEach((l) => l())
   }
+  const watch = (onChange: () => void): (() => boolean) => {
+    h.listeners.add(onChange)
+    return () => h.listeners.delete(onChange)
+  }
   return filePiece({
     id: 'artwork',
     what: 'The artwork',
-    watch(onChange) {
-      h.listeners.add(onChange)
-      return () => h.listeners.delete(onChange)
-    },
+    session: { getState: () => ({ opened: h.opened }), setState: (state) => set((state as { opened: typeof h.opened }).opened), subscribe: watch },
+    watch,
     get: () => (h.opened ? { source: h.opened.source, with: { zoom: h.opened.zoom } } : null),
     open(file, saved) {
       const text = new TextDecoder().decode(file.bytes)
@@ -426,6 +428,45 @@ describe('the project of every tool', () => {
     }
   }, 60_000)
 
+  it('is taken as it stands and put back as it was, for undo and redo', async () => {
+    /** Every number in some settings, by where it is. */
+    const numbersIn = (at: unknown, path: string[] = [], out: string[][] = []): string[][] => {
+      if (typeof at === 'number') out.push(path)
+      else if (at && typeof at === 'object') for (const [key, value] of Object.entries(at)) numbersIn(value, [...path, key], out)
+      return out
+    }
+    for (const tool of TOOLS) {
+      const project = await tool.project.load()
+      project.clear()
+      const blank = project.snapshot()
+      // a project that is not blank: the first number in its settings that may be another is one more
+      const written = JSON.stringify(project.write())
+      let changed = false
+      for (const path of numbersIn((JSON.parse(written) as { settings: unknown }).settings).slice(0, 40)) {
+        const data = JSON.parse(written) as { settings: Record<string, unknown> }
+        let at: Record<string, unknown> = data.settings
+        for (const key of path.slice(0, -1)) at = at[key] as Record<string, unknown>
+        at[path[path.length - 1]] = (at[path[path.length - 1]] as number) + 1
+        await project.read(data)
+        changed = project.key() !== project.blankKey()
+        if (changed) break
+      }
+      expect(changed, tool.id).toBe(true)
+      const key = project.key()
+      const worked = project.snapshot()
+      await project.restore(blank)
+      expect(project.key(), tool.id).toBe(project.blankKey())
+      await project.restore(worked)
+      expect(project.key(), tool.id).toBe(key)
+      // what was taken is not what is on screen: changing the project leaves it as it was
+      project.clear()
+      await project.restore(worked)
+      expect(project.key(), tool.id).toBe(key)
+      project.clear()
+      expect(project.key(), tool.id).toBe(project.blankKey())
+    }
+  }, 60_000)
+
   const SQUARE = '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><path d="M2 2H18V18H2Z" fill="none" stroke="#ff0000"/><path d="M22 2H38V18H22Z" fill="none" stroke="#ff0000"/></svg>'
   const projectOf = async (id: string): Promise<ToolProject> => TOOLS.find((t) => t.id === id)!.project.load()
 
@@ -443,8 +484,27 @@ describe('the project of every tool', () => {
     expect(written.settings.distance).toBe(4.5)
     expect(written.artwork).toEqual({ ...fileToJson(file), with: { width: 80 } })
 
+    // undo and redo take the artwork as it is in hand: it comes back without being read again
+    const withArtwork = project.snapshot()
+    const doc = useCutArtwork.getState().doc
+    const keyWith = project.key()
+    useCutArtwork.getState().setWidth(55)
+    expect(project.key()).not.toBe(keyWith)
+    await project.restore(withArtwork)
+    expect(useCutArtwork.getState()).toMatchObject({ name: 'two squares.svg', width: 80 })
+    expect(useCutArtwork.getState().doc).toBe(doc)
+    expect(project.key()).toBe(keyWith)
+
     // File > New takes the artwork away as well
     project.clear()
+    expect(useCutArtwork.getState().doc).toBeNull()
+    expect(project.key()).toBe(project.blankKey())
+    const empty = project.snapshot()
+    await project.restore(withArtwork)
+    expect(useCutArtwork.getState().doc).toBe(doc)
+    expect(useCutOutline.getState()).toMatchObject({ distance: 4.5, hanger: 'tab' })
+    expect(project.key()).toBe(keyWith)
+    await project.restore(empty)
     expect(useCutArtwork.getState().doc).toBeNull()
     expect(project.key()).toBe(project.blankKey())
 
@@ -651,6 +711,39 @@ describe('the project of every tool', () => {
     undoQuickFix()
     expect(useArtwork.getState().items[0].stats).toEqual(opened.stats)
 
+    // undo and redo: the artwork with and without the fix, and no artwork at all, each put back as it was
+    const plain = project.snapshot()
+    const plainKey = project.key()
+    await quickFix(job())
+    const repaired = project.snapshot()
+    const repairedKey = project.key()
+    const repairedDoc = useArtwork.getState().items[0].doc
+    project.clear()
+    const none = project.snapshot()
+    await project.restore(repaired)
+    expect(project.key()).toBe(repairedKey)
+    expect(useArtwork.getState().items[0].doc).toBe(repairedDoc)
+    expect(useArtwork.getState().items[0].repair?.done).toEqual({ overlap: 1, thin: 1 })
+    await project.restore(plain)
+    expect(project.key()).toBe(plainKey)
+    expect(useArtwork.getState().items[0].repair).toBeUndefined()
+    await project.restore(none)
+    expect(useArtwork.getState().items).toEqual([])
+    expect(project.key()).toBe(project.blankKey())
+
+    // the font the names in bulk take by themselves is no change to the project, so that undo never has to get past it
+    const { useFonts } = await import('../src/renderer/src/app/fonts')
+    const { useSettings } = await import('../src/renderer/src/tools/tapered-tumbler/store')
+    const untouched = project.key()
+    useFonts.setState({ loaded: true, fonts: [{ id: 'installed:Arial', family: 'Arial', style: 'Regular', source: 'installed' }] as never })
+    useSettings.getState().patchNames({ fontId: 'installed:Arial', fontLabel: 'Arial Regular' })
+    expect(project.key()).not.toBe(untouched)
+    expect(project.same!(project.key(), untouched)).toBe(true)
+    useSettings.getState().patchNames({ fontId: 'installed:Other', fontLabel: 'Other Regular' })
+    expect(project.same!(project.key(), untouched)).toBe(false)
+    useFonts.setState({ loaded: false, fonts: [] })
+    project.clear()
+
     // a fix that cannot be read is reported, and the file opens as it was drawn
     const broken = { ...written, artwork: [{ ...written.artwork[0], fixed: { svg: '<svg xmlns="http://www.w3.org/2000/svg"/>', done: { thin: 1 } } }] }
     const problems = await project.read(broken)
@@ -672,8 +765,21 @@ describe('the project of every tool', () => {
     expect(work.width).toBe(120)
     expect(work.byHand).toEqual({ key: artworkKey(work.opened), scale: 2, bridges })
     expect(throughFile(project.write())).toMatchObject({ bridges: { scale: 2, bridges, forArtwork: true } })
+    // undo: the bridges come back with the artwork they were placed on, and are still its own
+    const withBridges = project.snapshot()
+    const keyWith = project.key()
+    useStencilWork.getState().setByHand(null)
+    expect(project.key()).not.toBe(keyWith)
+    await project.restore(withBridges)
+    expect(project.key()).toBe(keyWith)
     project.clear()
     expect(useStencilWork.getState().byHand).toBeNull()
+    expect(project.key()).toBe(project.blankKey())
+    await project.restore(withBridges)
+    const again = useStencilWork.getState()
+    expect(again.byHand).toEqual({ key: artworkKey(again.opened), scale: 2, bridges })
+    expect(throughFile(project.write())).toMatchObject({ bridges: { scale: 2, bridges, forArtwork: true } })
+    project.clear()
     expect(project.key()).toBe(project.blankKey())
   })
 })

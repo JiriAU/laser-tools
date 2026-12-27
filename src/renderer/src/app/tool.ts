@@ -25,6 +25,14 @@ export interface ToolProject {
   same?(a: string, b: string): boolean
   /** Call `onChange` whenever the key may have changed. Returns the function that stops it. */
   watch(onChange: () => void): () => void
+  /**
+   * For undo and redo (app/history.ts): the project as it stands. Taken often, so what is large
+   * (a file that was opened, the drawing read from it) is taken as it is in hand, not copied or
+   * written out.
+   */
+  snapshot(): unknown
+  /** Put back what `snapshot` gave earlier. A promise when that takes a moment. */
+  restore(snapshot: unknown): void | Promise<void>
   /** A file name to offer for a project that has none yet, without the ending. */
   suggestName(): string
 }

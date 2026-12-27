@@ -25,6 +25,7 @@ The installed app looks for a newer version when it starts. When there is one, a
 Along the top is the menu bar, with the name of the project that is open in the tool on screen in the middle. A dot in front of the name means it has changes that are not saved.
 
 - **File**: New project (Ctrl+N), Open project (Ctrl+O), the projects opened or saved last, Save project (Ctrl+S), Save project as (Ctrl+Shift+S), Settings (Ctrl+,) and Exit.
+- **Edit**: Undo (Ctrl+Z) and Redo (Ctrl+Y, or Ctrl+Shift+Z). The two arrows beside the menus do the same. See "Undo and redo" below.
 - **View**: show or hide the left panel (Ctrl+1) and the right panel (Ctrl+2), Open a tool (Ctrl+K), every tool by group, and Reset panel layout.
 - **Help**: Check for updates, and About, with the version.
 
@@ -47,6 +48,16 @@ A project holds what you set in the tool and the files you opened in it, as they
 - **Asked before work is lost.** Opening or starting a project asks first when that tool's work has changes. Closing the window asks about every tool whose project has a file and changes that are not in it yet. Work that was never saved to a file is not asked about when closing: as before, the app remembers each tool's settings for the next start, but not the files that were opened in it.
 - **What stays with the app.** The settings in File > Settings, which view or tab was showing, and the lists the tools share: saved materials, added fonts, saved tag designs and tumbler presets. A project names the material and the font it uses. For a material it also keeps the thickness and kerf, so the job cuts the same where the material is no longer in the list. A font has to be installed on the computer the project is opened on, or added again; the tool says so when it is not found.
 - **Tools that work from another tool.** A pattern made "for the tumbler" follows the tumbler set in the tumbler tool. Its project notes which tumbler that was and tells you when it is opened with another one set. Dividers made for the crate or the box of those tools are saved with the size that room had, as if it was typed in.
+
+### Undo and redo
+
+Undo takes back the last change to the project of the tool on screen, and Redo makes it again: a setting, a file that was opened or taken away, a part added to the nesting list, a bridge placed by hand, the streets that were fetched for a map, the quick fix of the artwork check. Whatever a project holds can be undone; what stays with the app (File > Settings, the panels, which view is showing, the saved materials and designs) is not part of it.
+
+- **Each tool has its own steps**, a hundred at most. Undo in one tool changes nothing in another, and the steps are still there when you come back to a tool.
+- **One step is one change as you made it.** A text that is typed, a value that is dragged or stepped with the arrow keys is one step, not one for every letter. What follows by itself from a change, such as the height of a logo that keeps the shape of the artwork you opened, goes back with it.
+- **A file comes back as it was opened**, with what was set for it, even when the file on disk has changed or gone since.
+- **While you type in a field of text**, Ctrl+Z is the field's own and takes back what was typed there. In a number field it undoes in the project: a number you have typed and not yet confirmed is taken first, and that is the step that goes back.
+- **New project and Open project start again**: there is no way back into the project that was open before, which is why they ask first when it has changes. The steps are not saved with a project and do not outlast the app.
 
 ### Settings
 

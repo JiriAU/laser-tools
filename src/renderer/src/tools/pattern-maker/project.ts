@@ -41,7 +41,10 @@ const madeFor: ProjectPiece = {
   },
   clear: () => undefined,
   key: () => null,
-  watch: () => () => undefined
+  watch: () => () => undefined,
+  // it holds nothing of its own: the tumbler it follows belongs to the tumbler tool
+  snapshot: () => null,
+  restore: () => undefined
 }
 
 export const patternProject = settingsProject<PatternMakerSettings>({

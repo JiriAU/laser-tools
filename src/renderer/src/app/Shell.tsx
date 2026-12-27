@@ -2,7 +2,7 @@ import { type ReactNode, Suspense, useEffect, useState } from 'react'
 import { AppMenu } from './AppMenu'
 import { useApp } from './appStore'
 import { AboutDialog, NoticeToast, SaveFirstDialog, SettingsDialog } from './dialogs'
-import { newProject, openProject, saveProject, startProjects, useOpenProject } from './project'
+import { newProject, openProject, redoProject, saveProject, startProjects, undoProject, useOpenProject } from './project'
 import { type ToolDefinition, TOOLS } from './toolRegistry'
 import { ToolFinder } from './ToolFinder'
 import { ToolRail } from './ToolRail'
@@ -10,6 +10,18 @@ import { UpdateDialog } from './UpdateDialog'
 import { checkIfAtRest, startUpdates } from './updateStore'
 
 /** The keys of the menu commands. They are left alone while a dialog is open. */
+/**
+ * Whether what has the keyboard is a field of text. A number field is none: it takes its number
+ * when it is left, and the number is what undo is about.
+ */
+function typesText(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return !target.readOnly
+  if (target instanceof HTMLInputElement) {
+    return !target.readOnly && target.inputMode !== 'decimal' && ['text', 'search', 'url', 'email', 'tel', 'password', 'number'].includes(target.type)
+  }
+  return target instanceof HTMLElement && target.isContentEditable
+}
+
 function useShortcuts(openSettings: () => void, openFinder: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -19,7 +31,10 @@ function useShortcuts(openSettings: () => void, openFinder: () => void): void {
       const key = e.key.toLowerCase()
       let run: (() => void) | null = null
       if (key === 's') run = () => void saveProject(e.shiftKey)
+      // where text is typed, undo is the field's own: what was typed there goes first
+      else if (key === 'z' && !typesText(e.target)) run = () => void (e.shiftKey ? redoProject() : undoProject())
       else if (e.shiftKey) return
+      else if (key === 'y' && !typesText(e.target)) run = () => void redoProject()
       else if (key === 'n') run = () => void newProject()
       else if (key === 'o') run = () => void openProject()
       else if (key === ',') run = openSettings

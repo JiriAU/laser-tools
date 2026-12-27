@@ -1,6 +1,6 @@
 /** Saving the sheet nesting tool's work as a project and opening it again. */
 
-import { type ProjectPiece, type SourceFile, fileFromJson, fileKey, fileToJson, isNumber, isRecord, settingsProject } from '../../app/toolProject'
+import { fileFromJson, fileKey, fileToJson, isNumber, isRecord, kept, type ProjectPiece, settingsProject, type SourceFile } from '../../app/toolProject'
 import { readParts, readSampleParts } from './parts'
 import { type LoadedPart, NEST_SETTINGS, type NestSettings, useNestParts, useNestSettings } from './store'
 
@@ -71,7 +71,8 @@ const parts: ProjectPiece = {
     const list = useNestParts.getState().parts
     return list.length === 0 ? null : list.map(({ from, count }) => [fileKey(from.file), from.file === 'sample' ? false : from.separate, from.index, count])
   },
-  watch: (onChange) => useNestParts.subscribe(onChange)
+  watch: (onChange) => useNestParts.subscribe(onChange),
+  ...kept(useNestParts)
 }
 
 export const nestProject = settingsProject<NestSettings>({

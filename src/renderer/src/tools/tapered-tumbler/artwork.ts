@@ -5,7 +5,7 @@ import { type FitBox, collectImages, sourceRect } from '../../core/svg/document'
 import { countPaths, flattenSvg } from '../../core/svg/flatten'
 import { parseSvg } from '../../core/svg/parse'
 import type { FlatDoc } from '../../core/svg/types'
-import { bytesToDataUrl, decodeImage, pruneDecoded, sniffImageType } from './images'
+import { bytesToDataUrl, decodeImage, getDecoded, pruneDecoded, sniffImageType } from './images'
 import { forgetSources } from './rasterClient'
 import { useSettings } from './store'
 
@@ -83,6 +83,12 @@ interface ArtworkStore {
    * Resolves to what could not be read, as sentences for the user.
    */
   restore(files: SavedArtworkFile[], whenRead?: () => void): Promise<string[]>
+  /**
+   * For undo and redo: put back files as they were loaded before, with what was read from them.
+   * `whenReady` runs just before they are shown, as in `restore`. A promise when the pixels of
+   * their pictures, which went when the files did, have to be read again first.
+   */
+  putBack(items: LoadedArtwork[], whenReady?: () => void): void | Promise<void>
 }
 
 let nextId = 1
@@ -274,6 +280,21 @@ export const useArtwork = create<ArtworkStore>((set, get) => {
       setItems(loaded)
       set({ busy: false })
       return failed
+    },
+    putBack(items, whenReady) {
+      const show = (): void => {
+        whenReady?.()
+        setItems(items)
+        set({ busy: false, error: null })
+      }
+      const gone = new Set<string>()
+      for (const item of items) for (const img of collectImages(item.doc.root)) if (!getDecoded(img.href)) gone.add(img.href)
+      if (gone.size === 0) return show()
+      return (async () => {
+        // a picture that cannot be read again is drawn as one that could not be read the first time: not at all
+        for (const href of gone) await decodeImage(href).catch(() => undefined)
+        show()
+      })()
     }
   }
 })

@@ -134,6 +134,35 @@ export interface ProjectPiece {
    */
   key(): unknown
   watch(onChange: () => void): () => void
+  /** For undo and redo: what the piece holds now, as it is in hand, with nothing copied or written out. */
+  snapshot(): unknown
+  /** Put back what `snapshot` gave earlier. */
+  restore(snapshot: unknown): void
+}
+
+/** A store that holds what was opened in a tool while the app runs: the part of it used here. */
+export interface SessionStore {
+  getState(): object
+  setState(state: object): void
+  subscribe(listener: () => void): () => void
+}
+
+/**
+ * Undo and redo for a piece that lives in a store of its own: everything the store holds that is
+ * no function, taken as it is and put back as it was. A file that was opened comes back with what
+ * was read from it, without being read again.
+ */
+export function kept(store: SessionStore): Pick<ProjectPiece, 'snapshot' | 'restore'> {
+  return {
+    snapshot() {
+      const held: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(store.getState())) if (typeof value !== 'function') held[key] = value
+      return held
+    },
+    restore(snapshot) {
+      store.setState(snapshot as object)
+    }
+  }
 }
 
 /**
@@ -176,6 +205,12 @@ export interface SettingsProject<S extends object> {
   pieces?: ProjectPiece[]
   /** A file name to offer for a project that has none yet, without the ending. */
   name(settings: S): string
+}
+
+/** A project of settings as undo keeps it. */
+interface Snapshot<S> {
+  settings: Partial<S>
+  pieces: unknown[]
 }
 
 /** The project of a tool whose work is its settings and the files opened in it. */
@@ -281,6 +316,17 @@ export function settingsProject<S extends object>(options: SettingsProject<S>): 
       return () => stops.forEach((stop) => stop())
     },
 
+    snapshot(): Snapshot<S> {
+      // the settings are small and are copied, so that nothing done to them later reaches what was taken
+      return { settings: structuredClone(held(store.getState())), pieces: pieces.map((p) => p.snapshot()) }
+    },
+
+    restore(snapshot) {
+      const taken = snapshot as Snapshot<S>
+      store.setState(structuredClone(taken.settings))
+      pieces.forEach((piece, i) => piece.restore(taken.pieces[i]))
+    },
+
     suggestName() {
       return fileBase(options.name(store.getState()), 'project')
     }
@@ -329,6 +375,8 @@ export interface FilePiece<X> {
   id: string
   /** what it is, for a sentence: "The artwork" */
   what: string
+  /** the store that holds the file while it is open, for undo and redo (see `kept`) */
+  session: SessionStore
   watch(onChange: () => void): () => void
   /** What is open now: the file as it was opened or the sample, and what was set for it. Null when nothing is. */
   get(): { source: Source; with: X } | null
@@ -370,7 +418,8 @@ export function filePiece<X>(options: FilePiece<X>): ProjectPiece {
       const now = options.get()
       return now ? [fileKey(now.source), now.with] : null
     },
-    watch: options.watch
+    watch: options.watch,
+    ...kept(options.session)
   }
 }
 

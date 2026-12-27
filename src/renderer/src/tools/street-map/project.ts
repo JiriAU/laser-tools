@@ -16,6 +16,7 @@ function readBox(saved: unknown): Box | null {
 const streets = filePiece({
   id: 'streets',
   what: 'The map data',
+  session: useStreetData,
   watch: (onChange) => useStreetData.subscribe(onChange),
   get() {
     const street = useStreetData.getState().street
@@ -31,6 +32,7 @@ const streets = filePiece({
 const outline = filePiece({
   id: 'outline',
   what: 'The outline',
+  session: useStreetData,
   watch: (onChange) => useStreetData.subscribe(onChange),
   get() {
     const o = useStreetData.getState().outline

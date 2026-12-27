@@ -156,6 +156,17 @@ A project must not change by itself after it was opened: a component that tidies
 
 `tests/toolProject.test.ts` loads every tool's project and checks that it starts untouched, comes back from its own file the same, and refuses a damaged file without changing anything. A new tool is covered by it as soon as it is in the registry; add a case of its own when it has a piece.
 
+### Undo and redo
+
+`app/history.ts` keeps, for every tool, the states its project went through. A tool does not report its changes: `app/project.ts` watches each project as it does for the dot that marks unsaved changes, and tells the history whenever the project's key has changed. So anything a project holds can be undone, and a setting added to a tool is covered without a line of code. What a project does not hold (the view, the app's settings) is not touched by undo.
+
+- A project gives its state with `snapshot()` and takes one back with `restore()`. `settingsProject` copies the settings, which are small, and asks each piece for what it holds. A piece answers with `kept(store)`: everything in its session store that is no function, by reference. That is why a file comes back without being read again, and it relies on those stores holding only what was opened and what was set for it, replaced and never changed in place. A store that also held something passing, such as a flag that a file is being read, would have that put back with the rest: keep such things out of it, or write the piece's `snapshot` and `restore` by hand. `filePiece` and `drawingPiece` take the store as `session`.
+- The tumbler's project has its own (`tools/tapered-tumbler/project.ts`): the loaded files go back through `putBack`, which reads the pixels of their pictures again when those went with the files, so its `restore` may be a promise.
+- A step is not a store update. Changes within 60 ms of each other are one step, whatever they change (opening artwork also fits the logo to it). The same values changed again within 700 ms are one step too: typing, dragging, a held arrow key. "The same values" is told from the keys, which are JSON: the parts that differ between the state before the step and the new one. A project whose key is not JSON gets a step for every change.
+- A setting that a tool changes by itself would be a step nobody made, and undo could never get past it: taken back, the tool would make it again. The one case is a font picker that takes a font where none is chosen. Such a project says with `same` that the two keys stand for the same project (`fontSettings` in `app/projectFont.ts`), and the history asks it. Do not add another setting that sets itself from an effect.
+- Ctrl+Z belongs to a field of text while one has the keyboard (`typesText` in `app/Shell.tsx`). A number field is none: it keeps what is typed to itself until it is left, so it is left first, and the number it then takes is the step that is undone.
+- `tests/history.test.ts` covers the steps; `tests/toolProject.test.ts` takes every tool's project, changes it and puts it back.
+
 ### The quick fix of the artwork check
 
 `core/preflight/fix.ts` repairs what the check finds, with the check's own functions (`findDuplicates`, `backgroundAmong`, `overlapPlaces`, `thinPlaces` in `preflight.ts`), so that the two cannot come to disagree about what is wrong. The rules it keeps:

@@ -8,6 +8,7 @@ import { DIELINE_SETTINGS, type DielineSettings, useDielineLogo, useDielines } f
 const logo = drawingPiece({
   id: 'logo',
   what: 'The logo',
+  session: useDielineLogo,
   watch: (onChange) => useDielineLogo.subscribe(onChange),
   get: () => useDielineLogo.getState().logo,
   set: (logo) => useDielineLogo.getState().set(logo)
