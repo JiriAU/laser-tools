@@ -2,6 +2,13 @@
 
 The newest version is at the top. Inside the app, Help > Check for updates shows the same notes.
 
+## 0.8.0
+
+- Every tool now saves its work as a project, with File > Save project. A project holds what you set in the tool and the files you opened in it, such as artwork, a photo, a recording, a 3D model or the data fetched for a map, so it opens again on its own.
+- Each tool keeps its own project open. Open project works from any tool and shows the tool the project belongs to.
+- Closing the app asks about every tool whose saved project has changes.
+- Image trace, Settings log and Quote calculator are removed. The files they kept on your computer are left where they are.
+
 ## 0.7.1
 
 - The program file is now called Laser Tools.exe, to match the app's name.
