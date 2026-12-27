@@ -1,5 +1,7 @@
 import { Download, RotateCcw } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { keep, useBackground } from '../../background/client'
+import type { StencilJob, StencilMade } from '../../background/jobs'
 import { useChosenFont } from '../../app/fonts'
 import { useMaterials } from '../../app/materials'
 import { readDrawing } from '../../app/drawing'
@@ -9,11 +11,10 @@ import { useAppUnits } from '../../app/units'
 import type { Pt } from '../../core/bezier/cubic'
 import { placeArtwork } from '../../core/shape/cutOutline'
 import { type Region, regionOf, regionOfArtwork } from '../../core/shape/region'
-import { type Bridge, STENCIL_COLORS, type Stencil, bridgeAt, onBridge, placeBridges, stencil, stencilFile, stencilPreview } from '../../core/shape/stencil'
+import { type Bridge, STENCIL_COLORS, bridgeAt, onBridge, placeBridges } from '../../core/shape/stencil'
 import { countPaths } from '../../core/svg/flatten'
 import { serializeSvg } from '../../core/svg/serialize'
 import { translate } from '../../core/svg/transform'
-import type { FlatGroup, Rect } from '../../core/svg/types'
 import { setBlock } from '../../core/text/line'
 import { platform } from '../../platform'
 import { Button, Field, Note, NumberInput, Segmented, Select, Stat, TextArea, Toggle } from '../../ui/controls'
@@ -35,14 +36,6 @@ const SAMPLE = `<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="40m
 
 function mm(v: number): string {
   return String(+v.toFixed(2))
-}
-
-interface Built {
-  made: Stencil
-  file: FlatGroup
-  preview: FlatGroup
-  /** the area the preview shows */
-  view: Rect
 }
 
 export function StencilMakerTool(): ReactNode {
@@ -85,17 +78,18 @@ export function StencilMakerTool(): ReactNode {
     return k === 1 ? byHand.bridges : byHand.bridges.map((b) => ({ a: { x: b.a.x * k, y: b.a.y * k }, b: { x: b.b.x * k, y: b.b.y * k } }))
   }, [byHand, auto, scale])
 
-  const built = useMemo((): Built | { error: string } | null => {
+  // The stencil is worked out in the background: a design of very many cut-outs takes seconds, and the window does not wait.
+  const job = useMemo((): StencilJob | null => {
     if (!design) return null
-    try {
-      const made = stencil(design, bridges, { width: s.width, kerf, minWidth: s.minWidth, border: s.edge ? { margin: s.margin, radius: s.radius } : null })
-      const pad = s.edge ? 0 : PREVIEW_MARGIN
-      const b = made.bounds
-      return { made, file: stencilFile(made), preview: stencilPreview(made, pad), view: { x: b.x - pad, y: b.y - pad, width: b.width + 2 * pad, height: b.height + 2 * pad } }
-    } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) }
+    return {
+      design: keep(design),
+      bridges,
+      options: { width: s.width, kerf, minWidth: s.minWidth, border: s.edge ? { margin: s.margin, radius: s.radius } : null },
+      pad: s.edge ? 0 : PREVIEW_MARGIN
     }
   }, [design, bridges, s.width, kerf, s.minWidth, s.edge, s.margin, s.radius])
+  const worked = useBackground('stencil', job)
+  const built: StencilMade | { error: string } | null = !design ? null : worked.error ? { error: worked.error } : worked.value
   const ok = built && !('error' in built) ? built : null
 
   const load = (file: SourceFile): void => {

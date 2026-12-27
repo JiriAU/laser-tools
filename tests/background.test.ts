@@ -5,6 +5,7 @@ import { server } from '../src/renderer/src/background/serve'
 import { SHEET_PATTERN_DEFAULTS, makeSheetPattern } from '../src/renderer/src/core/patterns'
 import { inlay } from '../src/renderer/src/core/shape/inlay'
 import { regionOf } from '../src/renderer/src/core/shape/region'
+import { placeBridges, stencil, stencilFile, stencilPreview } from '../src/renderer/src/core/shape/stencil'
 import { rectPath } from '../src/renderer/src/core/svg/shapes'
 
 /** A worker that answers in this thread, and remembers what it was sent. */
@@ -55,6 +56,20 @@ describe('background jobs', () => {
     expect(worker.sent.filter((m) => m.type === 'forget')).toHaveLength(1)
     await runJob('inlay', job)
     expect(worker.sent.filter((m) => m.type === 'keep')).toHaveLength(14)
+  })
+
+  it('makes the same stencil as the window would, and says in words when there is nothing to cut', async () => {
+    useChannelForTests(fakeWorker().make)
+    // a ring: its middle is an island, held by two bridges
+    const design = regionOf([...rectPath(0, 0, 40, 40), ...rectPath(10, 10, 20, 20)], 'evenodd')
+    const bridges = placeBridges(design, 2, 1.5)
+    const options = { width: 1.5, kerf: 0.1, minWidth: 1, border: { margin: 8, radius: 2 } }
+    const answer = await runJob('stencil', { design: keep(design), bridges, options, pad: 0 })
+    const made = stencil(design, bridges, options)
+    expect(answer).toEqual({ made, file: stencilFile(made), preview: stencilPreview(made, 0), view: made.bounds })
+    expect(made.islands).toBe(1)
+    expect(made.bridges).toBe(2)
+    expect(await runJob('stencil', { design: keep([]), bridges: [], options, pad: 0 })).toEqual({ error: 'There is nothing to cut out.' })
   })
 
   it('passes on what went wrong', async () => {

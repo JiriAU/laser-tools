@@ -35,6 +35,35 @@ describe('colours of a design', () => {
     expect(regionArea(overlap(read.colours[0].region, read.colours[1].region))).toBeCloseTo(0, 6)
   })
 
+  it('reads a drawing of very many shapes as taking them one at a time would', () => {
+    let seed = 5
+    const r = (): number => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296
+    const inks = ['#aa0000', '#0000aa', '#00aa00']
+    // runs of one colour and single shapes of another, lying over each other here and there
+    const shapes = Array.from({ length: 240 }, (_, i) => {
+      const ink = i % 40 < 25 ? inks[0] : inks[1 + (i % 2)]
+      const size = 1 + r() * 7
+      return { ink, subpaths: i % 9 === 0 ? [...ellipsePath(r() * 150, r() * 90, size * 2, size * 2), ...ellipsePath(r() * 150, r() * 90, size, size)] : rectPath(r() * 150, r() * 90, size, size * 1.5) }
+    })
+    const read = visibleColours(drawing(...shapes.map((s) => filled(s.subpaths, s.ink))))
+
+    const plain: InlayColour[] = []
+    for (const s of shapes) {
+      const shape = regionOf(s.subpaths, 'nonzero', 0.004)
+      for (const c of plain) if (c.color !== s.ink) c.region = subtract(c.region, shape)
+      const same = plain.find((c) => c.color === s.ink)
+      if (same) same.region = unite(same.region, shape)
+      else plain.push({ color: s.ink, region: shape })
+    }
+    expect(read.colours.map((c) => c.color)).toEqual(plain.map((c) => c.color))
+    read.colours.forEach((c, i) => {
+      expect(regionArea(c.region)).toBeCloseTo(regionArea(plain[i].region), 4)
+      expect(regionArea(unite(c.region))).toBeCloseTo(regionArea(c.region), 5)
+      expect(holesOf(c.region).length).toBe(holesOf(plain[i].region).length)
+    })
+    expect(regionArea(overlap(read.colours[0].region, unite(read.colours[1].region, read.colours[2].region)))).toBeCloseTo(0, 4)
+  })
+
   it('drops a colour that is covered completely', () => {
     const read = visibleColours(drawing(filled(rectPath(5, 5, 5, 5), '#111111'), filled(rectPath(0, 0, 20, 20), '#eeeeee')))
     expect(read.colours.map((c) => c.color)).toEqual(['#eeeeee'])

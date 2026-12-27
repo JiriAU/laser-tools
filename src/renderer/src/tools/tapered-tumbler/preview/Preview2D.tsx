@@ -37,7 +37,7 @@ function hairline(viewWidth: number): number {
  * Wheel zooms, drag pans, double-click resets.
  */
 export function Preview2D(): ReactNode {
-  const { layout, placed, placedSize, warped, rasterBusy, error, zoneHits, check } = usePipeline()
+  const { layout, placed, placedSize, warped, rasterBusy, error, zoneHits, check, checking } = usePipeline()
   const showFrame = useSettings((s) => s.view.showFrame)
   const showChecks = useSettings((s) => s.view.showChecks)
   const focus = usePreflightView((s) => s.focus)
@@ -118,8 +118,9 @@ export function Preview2D(): ReactNode {
   }, [layout, scene, zoneHits])
 
   // What the artwork check found: on the artwork, and for a single design where that lands in the laser file.
+  // (While the check is worked out again its places are those of the artwork before the change, so none are drawn.)
   const checkMarks = useMemo(() => {
-    if (!check || !layout || !scene) return []
+    if (!check || checking || !layout || !scene) return []
     const map = layout.map
     const toFile = (ring: Pt[]): Pt[] => {
       const out: Pt[] = []
@@ -144,7 +145,7 @@ export function Preview2D(): ReactNode {
         tint: f.kind === 'overlap' || f.kind === 'thin' ? 0.45 : f.kind === 'background' ? 0 : 0.12,
         rings: layout.pattern ? f.marks : [...f.marks, ...f.marks.map(toFile)]
       }))
-  }, [check, layout, scene, focus, showChecks])
+  }, [check, checking, layout, scene, focus, showChecks])
 
   if (!layout || !scene) {
     return (

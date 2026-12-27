@@ -11,9 +11,9 @@
 import type { Pt } from '../bezier/cubic'
 import { cutStyle } from '../svg/laser'
 import type { FlatGroup, FlatNode, Rect } from '../svg/types'
-import { thinParts } from './cutOutline'
+import { thinAndWide } from './cutOutline'
 import { regionToCurves } from './fitCurves'
-import { type Region, type Ring, grow, holesOf, overlap, piecesOf, regionArea, regionBounds, regionToSubpaths, ringContains, subtract, unite } from './region'
+import { type Region, type Ring, grow, holesOf, joinsOf, overlap, piecesOf, regionArea, regionBounds, regionToSubpaths, ringContains, subtract, unite } from './region'
 
 /** A strip of material left standing across a cut-out, from edge to edge. */
 export interface Bridge {
@@ -311,20 +311,20 @@ function roundedBox(box: Rect, margin: number, radius: number): Region {
  */
 function thinMaterial(material: Region, bridges: Region, width: number): Region {
   if (!(width > 0)) return []
-  let thin = thinParts(material, width)
+  const found = thinAndWide(material, width)
+  let thin = found.thin
   if (thin.length === 0) return []
   if (bridges.length > 0) thin = subtract(thin, grow(bridges, 0.05))
   // A bridge that lands on a point is not a second wide part for that point to join.
-  const opened = grow(grow(material, -width / 2), width / 2)
-  const wide = bridges.length > 0 ? subtract(opened, grow(bridges, 0.1)) : opened
-  return piecesOf(thin)
-    .filter((piece) => {
-      const area = regionArea(piece)
-      if (area > 2.5 * width * width) return true
-      // a neck joins the wide material in two places, a point in one
-      return area > 0.3 * width * width && piecesOf(overlap(grow(piece, 0.05), wide)).length >= 2
-    })
-    .flat()
+  const wide = bridges.length > 0 ? subtract(found.wide, grow(bridges, 0.1)) : found.wide
+  const unit = width * width
+  const pieces = piecesOf(thin)
+  const areas = pieces.map(regionArea)
+  // a neck joins the wide material in two places, a point in one: asked of all the pieces of a middling size at once
+  const unsure = pieces.flatMap((_, i) => (areas[i] > 0.3 * unit && areas[i] <= 2.5 * unit ? [i] : []))
+  const joins = joinsOf(unsure.map((i) => pieces[i]), 0.05, wide)
+  const necks = new Set(unsure.filter((_, k) => joins[k] >= 2))
+  return pieces.filter((_, i) => areas[i] > 2.5 * unit || necks.has(i)).flat()
 }
 
 /** The file to save: every cut-out in the cut colour, and the edge of the sheet after them. */

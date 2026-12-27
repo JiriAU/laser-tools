@@ -19,12 +19,15 @@ import { computeLayout, surfaceScale } from '../core/geometry'
 import type { LayoutInput } from '../core/geometry/layout'
 import { type LayerFiles, type Layered, type LayeredOptions, frontView, layerFiles, layered } from '../core/layered/layered'
 import { type SheetPattern, type SheetPatternInput, makeSheetPattern } from '../core/patterns'
-import { regionBounds } from '../core/shape/region'
+import { type TumblerCheck, checkOnTumbler } from '../core/preflight/onTumbler'
+import type { Preflight } from '../core/preflight/preflight'
+import { type Region, regionBounds } from '../core/shape/region'
+import { type Bridge, type Stencil, type StencilOptions, stencil as makeStencil, stencilFile, stencilPreview } from '../core/shape/stencil'
 import { type Inlay, type InlayColour, type InlayFileOptions, type InlayFiles, type InlayOptions, inlay, inlayFiles, inlayPreview } from '../core/shape/inlay'
 import type { BuiltIn, Mesh } from '../core/sliceform/mesh'
 import { type SliceForm, makeSliceForm, sliceSheets } from '../core/sliceform/sliceform'
 import { type Lettering, type StarMap, type StarMapOptions, starMap } from '../core/starmap/chart'
-import type { FlatGroup, Rect } from '../core/svg/types'
+import type { FlatDoc, FlatGroup, Rect } from '../core/svg/types'
 import { type FontSource, type TextFont, openFont } from '../core/text/font'
 import { setLine } from '../core/text/line'
 import type { Kept } from './protocol'
@@ -75,6 +78,28 @@ export interface PatternJob {
   input: Omit<SheetPatternInput, 'scaleAt'>
   /** for a sheet that wraps a tumbler: the tumbler, whose surface stretches the pattern */
   tumbler: LayoutInput | null
+}
+
+/** The artwork check of the tumbler tool: the drawings stay the same while the settings round them change. */
+export interface ArtworkCheckJob extends Omit<TumblerCheck, 'docs'> {
+  docs: Kept<FlatDoc[]>
+}
+
+export interface StencilJob {
+  /** what is cut out, before any bridge */
+  design: Kept<Region>
+  bridges: Bridge[]
+  options: StencilOptions
+  /** room shown around the stencil in the preview */
+  pad: number
+}
+
+export interface StencilMade {
+  made: Stencil
+  file: FlatGroup
+  preview: FlatGroup
+  /** the area the preview shows */
+  view: Rect
 }
 
 export interface BoxJob {
@@ -186,6 +211,21 @@ export const JOBS = {
       scaleAt = (y) => surfaceScale(layout.map, layout.profile, middle, y)
     }
     return makeSheetPattern({ ...job.input, scaleAt })
+  },
+
+  artworkCheck(job: Unkept<ArtworkCheckJob>): Preflight {
+    return checkOnTumbler(job)
+  },
+
+  stencil(job: Unkept<StencilJob>): StencilMade | { error: string } {
+    try {
+      const made = makeStencil(job.design, job.bridges, job.options)
+      const b = made.bounds
+      const pad = job.pad
+      return { made, file: stencilFile(made), preview: stencilPreview(made, pad), view: { x: b.x - pad, y: b.y - pad, width: b.width + 2 * pad, height: b.height + 2 * pad } }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
   }
 }
 
@@ -209,7 +249,11 @@ export type JobInput<N extends JobName> = N extends 'nest'
       ? LayeredJob
       : N extends 'pattern'
         ? PatternJob
-        : never
+        : N extends 'artworkCheck'
+          ? ArtworkCheckJob
+          : N extends 'stencil'
+            ? StencilJob
+            : never
 export type JobOutput<N extends JobName> = Awaited<ReturnType<(typeof JOBS)[N]>>
 
 type Unkeep<V> = V extends Kept<infer T> ? T : V

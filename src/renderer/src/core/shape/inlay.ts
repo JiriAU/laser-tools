@@ -20,7 +20,7 @@ import { cutStyle, engraveStyle, guideStyle, normalizeColor, scoreStyle } from '
 import type { FlatGroup, FlatNode, Rect } from '../svg/types'
 import { thinParts } from './cutOutline'
 import { regionToCurves } from './fitCurves'
-import { type Region, grow, holesOf, mirrorRegion, overlap, piecesOf, regionArea, regionBounds, regionOf, regionToSubpaths, roomyPoint, subtract, unite, withoutHoles } from './region'
+import { type Region, grow, holesOf, mirrorRegion, overlap, piecesOf, regionArea, regionBounds, regionOf, regionToSubpaths, roomyPoint, subtract, subtractNear, unite, uniteNear, withoutHoles } from './region'
 
 /** One colour of the design, as much of it as is seen from above. */
 export interface InlayColour {
@@ -54,6 +54,19 @@ export const MAX_COLOURS = 12
 export function visibleColours(group: FlatGroup): ReadColours {
   const colours: InlayColour[] = []
   const skipped = { images: 0, openLines: 0 }
+  // A drawing can be thousands of shapes. Those of one colour that follow each other are taken together,
+  // and each lot changes only what is drawn near it, so that the work does not grow with the square of their number.
+  let run: { color: string; shapes: Region[] } | null = null
+  const settle = (): void => {
+    if (!run) return
+    const { color, shapes } = run
+    run = null
+    const shape = shapes.length === 1 ? shapes[0] : unite(...shapes)
+    for (const c of colours) if (c.color !== color) c.region = subtractNear(c.region, shape)
+    const same = colours.find((c) => c.color === color)
+    if (same) same.region = uniteNear(same.region, shape)
+    else colours.push({ color, region: shape })
+  }
   const visit = (n: FlatNode): void => {
     if (n.type === 'group') {
       n.children.forEach(visit)
@@ -78,12 +91,12 @@ export function visibleColours(group: FlatGroup): ReadColours {
       return
     }
     if (regionArea(shape) <= 0) return
-    for (const c of colours) if (c.color !== color) c.region = subtract(c.region, shape)
-    const same = colours.find((c) => c.color === color)
-    if (same) same.region = unite(same.region, shape)
-    else colours.push({ color, region: shape })
+    if (run && run.color !== color) settle()
+    if (!run) run = { color, shapes: [] }
+    run.shapes.push(shape)
   }
   visit(group)
+  settle()
   return { colours: colours.filter((c) => regionArea(c.region) > 0), skipped }
 }
 

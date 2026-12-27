@@ -16,7 +16,7 @@ import { Lead } from './shared'
  * and nothing is held back: the file can be saved as it is.
  */
 export function PreflightPanel(): ReactNode {
-  const { check, diagnostics, items, layout } = usePipeline()
+  const { check, checking, checkFailed, diagnostics, items, layout } = usePipeline()
   const showChecks = useSettings((s) => s.view.showChecks)
   const tab = useSettings((s) => s.view.tab)
   const patchView = useSettings((s) => s.patchView)
@@ -35,7 +35,7 @@ export function PreflightPanel(): ReactNode {
 
   const findings = check?.findings ?? []
   const warnings = warningCount(check)
-  const clean = check !== null && findings.length === 0 && diagnostics.length === 0
+  const clean = check !== null && !checking && findings.length === 0 && diagnostics.length === 0
   const pick = (kind: (typeof findings)[number]['kind']): void => {
     const next = focus === kind ? null : kind
     setFocus(next)
@@ -50,7 +50,12 @@ export function PreflightPanel(): ReactNode {
         drawing program and open the file again.
       </Lead>
 
-      {!check && layout && <p className="m-0 text-[12px] text-faint">Checking…</p>}
+      {checking && layout && (
+        <p data-check="checking" className="m-0 text-[12px] text-faint">
+          {check ? 'Checking again after the change…' : 'Checking…'}
+        </p>
+      )}
+      {checkFailed && <Note>This artwork could not be checked. It is saved as it is.</Note>}
       {clean && (
         <div data-check="clean" className="flex items-center gap-2 text-[12.5px] text-good">
           <CircleCheck size={15} /> Nothing found.
@@ -58,7 +63,7 @@ export function PreflightPanel(): ReactNode {
       )}
 
       {findings.length > 0 && (
-        <ul data-check={`${warnings} of ${findings.length}`} className="m-0 flex list-none flex-col gap-1.5 p-0">
+        <ul data-check={`${warnings} of ${findings.length}`} className={`m-0 flex list-none flex-col gap-1.5 p-0 ${checking ? 'opacity-60' : ''}`}>
           {findings.map((f) => {
             const text = describeFinding(f, u)
             const on = focus === f.kind

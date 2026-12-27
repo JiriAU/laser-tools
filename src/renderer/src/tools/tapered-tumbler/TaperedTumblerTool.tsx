@@ -40,10 +40,12 @@ function SetupPanel(): ReactNode {
 
 /** The files: the artwork that comes in and what is saved for the laser. */
 function FilesPanel(): ReactNode {
-  const { check } = usePipeline()
+  const { check, checking, items } = usePipeline()
   const warnings = warningCount(check)
   return (
     <ToolPanel side="right" label="Artwork and export">
+      {/* where the artwork check stands, for the scripts that try the app: it is worked out in the background */}
+      <span hidden data-artwork-check={items.length === 0 ? 'none' : checking ? 'busy' : 'done'} />
       <PanelSection id="tapered-tumbler.artwork" title="Artwork">
         <ArtworkPanel />
       </PanelSection>

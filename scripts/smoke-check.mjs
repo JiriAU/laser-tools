@@ -311,6 +311,8 @@ const closedWithin = (ms) => Promise.race([exited.then(() => true), new Promise(
 const WAIT = (ms) => `await new Promise((r) => setTimeout(r, ${ms}))`
 // Wait in a page script until something is so, for fifteen seconds at most.
 const UNTIL = (test) => `for (let i = 0; i < 60 && !(${test}); i++) { ${WAIT(250)} }`
+// The tumbler's artwork check is worked out in the background: wait until it has looked at the artwork that is loaded now.
+const CHECKED = `${WAIT(400)}; ${UNTIL(`document.querySelector('[data-artwork-check]')?.dataset.artworkCheck === 'done'`)}`
 // (Array.from and not [...]: a line that starts with a bracket continues the line before it.)
 const RADIO = (group, label) =>
   `Array.from(document.querySelectorAll('[role="radiogroup"][aria-label=${JSON.stringify(group)}] button')).find((b) => b.textContent === ${JSON.stringify(label)})`
@@ -959,6 +961,8 @@ try {
   // The stencil tool: every island of the lettering and of the sample artwork gets two bridges, and a click in the
   // picture takes a bridge away or adds one.
   const STENCIL = `([...document.querySelectorAll('aside .tabular')].map((e) => e.textContent).find((t) => /^\\d+ islands?, \\d+ bridges?$/.test(t)) ?? '')`
+  // The stencil is worked out in the background: wait until what it shows has stopped changing.
+  const STENCIL_SETTLED = `${WAIT(300)}; for (let i = 0, last = null; i < 30; i++) { const now = ${STENCIL} + document.querySelectorAll('svg[aria-label="The stencil"] path').length; if (now === last) break; last = now; ${WAIT(200)} }`
   // where a point of the drawing, in its millimetres, is in the window
   const ON_STENCIL = (x, y) => `(() => {
     const m = document.querySelector('svg[aria-label="The stencil"]').getScreenCTM()
@@ -974,7 +978,7 @@ try {
     ${RADIO('What to cut out', 'Artwork')}.click()
     ${WAIT(300)}
     document.querySelector('button[data-sample]').click()
-    ${WAIT(600)}
+    ${STENCIL_SETTLED}
     const blue = document.querySelectorAll('svg[aria-label="The stencil"] path[fill="#3b82f6"]').length
     return [text, ${STENCIL}, blue].join('|')
   })()`)
@@ -982,23 +986,23 @@ try {
   const top = await evaluate(ON_STENCIL(20, 4.5))
   await click(top.x, top.y)
   const one = await evaluate(`(async () => {
-    ${WAIT(300)}
+    ${STENCIL_SETTLED}
     return ${STENCIL} + '|' + document.body.textContent.includes('One island hangs by a single bridge')
   })()`)
   const bottom = await evaluate(ON_STENCIL(20, 35.5))
   await click(bottom.x, bottom.y)
   const none = await evaluate(`(async () => {
-    ${WAIT(300)}
+    ${STENCIL_SETTLED}
     const red = document.querySelectorAll('svg[aria-label="The stencil"] path[fill="#e5484d"]').length
     return ${STENCIL} + '|' + document.body.textContent.includes('One island is not held') + '|' + red
   })()`)
   const side = await evaluate(ON_STENCIL(4.5, 20))
   await click(side.x, side.y)
   const added = await evaluate(`(async () => {
-    ${WAIT(300)}
+    ${STENCIL_SETTLED}
     const held = ${STENCIL} + '|' + document.body.textContent.includes('is not held')
     ${BUTTON('Place them automatically again')}.click()
-    ${WAIT(300)}
+    ${STENCIL_SETTLED}
     return held + '|' + ${STENCIL}
   })()`)
   check(
@@ -2354,7 +2358,7 @@ try {
     const design = document.querySelector('[role="radiogroup"][aria-label="Design type"] [aria-checked="true"]')?.textContent
     const size = document.querySelector('section[data-section="tapered-tumbler.design"]').textContent.includes('80.0 × 60.0 mm')
     // the artwork check has looked at it: every line is thick enough for the laser
-    ${WAIT(4000)}
+    ${CHECKED}
     const check = document.querySelector('section[data-section="tapered-tumbler.check"] button[aria-expanded]')?.textContent.trim()
     // back to a picture of dots, as the photo tool starts
     ${TOOL('Photo')}
@@ -2426,7 +2430,7 @@ try {
     const design = document.querySelector('[role="radiogroup"][aria-label="Design type"] [aria-checked="true"]')?.textContent
     ${UNTIL(`document.querySelector('svg[role="img"] path')`)}
     // the artwork check has looked at it and finds nothing: what the seam cuts is whole on the tumbler
-    ${WAIT(4000)}
+    ${CHECKED}
     const check = document.querySelector('section[data-section="tapered-tumbler.check"] button[aria-expanded]')?.textContent.trim()
     return JSON.stringify({ sheet, engraved, walls, fits, saved, kinds: kinds.length, turn, artwork, design, check })
   })()`).then(JSON.parse)

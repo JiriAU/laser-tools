@@ -162,6 +162,7 @@ A drawing program and a laser read a drawing differently. The check goes through
 - **Pictures with too few pixels**: a picture under 150 pixels to the inch at its engraved size, or under half the image resolution of the file if that is lower.
 - **Lines**: a note, not a warning. A laser follows a line once along its middle, as a thin scored line; the width it is drawn at is not engraved. For a line of that width, turn it into an outline in the drawing program first.
 - **In the preview**: the warnings are marked in the flat preview, on the artwork and where it lands in the laser file. A place too small to see has a ring around it. Click a finding to see only its places.
+- **After a change**: the check is worked out in the background, so the window never waits for it. Artwork of thousands of shapes takes a second or more to look through: until then the list is greyed and says it is checking again, and the marks come back in the preview when it is done.
 - **The laser's line**: "Smallest line the laser draws" is the width of the laser's spot, 0.1 mm to begin with. xTool gives 0.08 by 0.06 mm for the S1's 20 W module and 0.08 by 0.10 mm for the 40 W. It is a setting of the app, also in the Settings window.
 
 What the reader had to skip or change when it opened the file (live text, masks, gradients) is listed here too, under "From reading the file".

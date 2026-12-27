@@ -89,12 +89,20 @@ function furthest(region: Region, dir: Pt): Pt {
  * that way, so only parts of some size are kept.
  */
 export function thinParts(piece: Region, width: number): Region {
-  if (!(width > 0)) return []
-  const opened = grow(grow(piece, -width / 2), width / 2)
-  const lost = subtract(piece, opened)
+  return thinAndWide(piece, width).thin
+}
+
+/**
+ * The same parts, with what is left of the piece after shrinking and growing back: its wide
+ * parts. Working that out is most of the work, so whoever needs both asks for both at once.
+ */
+export function thinAndWide(piece: Region, width: number): { thin: Region; wide: Region } {
+  if (!(width > 0)) return { thin: [], wide: piece }
+  const wide = grow(grow(piece, -width / 2), width / 2)
+  const lost = subtract(piece, wide)
   const outer = withoutHoles(lost)
   const keep = new Set<Ring>(outer.filter((ring) => ringArea(ring) > 0.6 * width * width))
-  return lost.filter((ring) => keep.has(ring))
+  return { thin: lost.filter((ring) => keep.has(ring)), wide }
 }
 
 export function cutOutline(art: Region, o: CutOutlineOptions): CutOutline {

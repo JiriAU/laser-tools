@@ -48,7 +48,7 @@ Things to know:
 
 `node scripts/speed-check.mjs` (after `npx electron-vite build`; on Linux without a screen, `xvfb-run -a`) starts the built app in a profile of its own and reports how long the start takes, how long each tool takes to open, and how long the window cannot answer while settings are changed in each tool. `--profile` lists the functions that take the time of the start, and `--profile=Stars` (a name in the tool rail) those of opening that tool.
 
-Work that can take more than a frame (about 16 ms) on a large design or photo belongs in the background worker: add a job to `background/jobs.ts` and get its answer in the tool with `useBackground` from `background/client.ts`, which keeps the last answer on show while the next is made and only works on the newest request. Pass large parts that do not change between requests (a photo, a font's file, the colours of a design) through `keep()`, so they are sent to the worker once.
+Work that can take more than a frame (about 16 ms) on a large design or photo belongs in the background worker: add a job to `background/jobs.ts` and get its answer in the tool with `useBackground` from `background/client.ts`, which keeps the last answer on show while the next is made and only works on the newest request. Pass large parts that do not change between requests (a photo, a font's file, the colours of a design) through `keep()`, so they are sent to the worker once. Artwork can be thousands of shapes. Code that holds every shape against all the others, or builds a region up by joining one shape at a time to everything so far, takes minutes on such artwork: ask only about what is near (`BoxIndex`, `overlapBox`, `subtractNear`, `uniteNear`, `joinsOf` in `core/shape`), and take many shapes in one step where the answer is the same.
 
 ## Code layout
 
@@ -61,7 +61,7 @@ src/renderer/src/core      calculations, no interface code
   bezier/                  curve warping and the seam clipper
   qr/                      QR codes: encoding and merged vector outlines
   kerf/                    the kerf test piece
-  shape/                   growing, shrinking and joining shapes (the only code that uses Clipper), curve fitting, cut outlines, inlays, stencils, artwork on a keep-out zone
+  shape/                   growing, shrinking and joining shapes (the only code that uses Clipper), boxes in a grid for finding the shapes near a place, curve fitting, cut outlines, inlays, stencils, artwork on a keep-out zone
   text/                    fonts and text as outlines (the only code that uses fontkit), straight and arc lines, lists of names, added fonts
   monogram/                circle, interlocking and split monograms, and frames for them
   tags/                    signs, tags and patches: shapes, the list, one tag, sheets, saved designs
@@ -87,7 +87,7 @@ src/renderer/src/core      calculations, no interface code
   svg/                     reading, flattening, warping and writing SVG
   raster/                  image warping, photos as greys, tone and sharpening, dots, cropping, and writing PNG
   lineart/                 a photo as vector marks: halftone dots, hatch, crosshatch, a spiral, stipple
-  preflight/               the artwork check: duplicates, overlaps, open fills, thin parts, coarse pictures, lines
+  preflight/               the artwork check: duplicates, overlaps, open fills, thin parts, coarse pictures, lines; and the check of artwork on a tumbler from plain data, as the background worker runs it
   patterns/                patterns for a sheet whose two side edges meet: the eight kinds, and the sheet as shapes or as lines
   genart/                  single generated pieces: mandalas, spirograph curves, mazes, Celtic knots, and the outputs they share
   layered/                 a design split into stacked sheets: frames, alignment holes, spacers, hidden numbers
@@ -130,7 +130,7 @@ src/renderer/src/tools     one folder per tool
   star-map/                star maps
   jig-layout/              jigs for batches of flat items
   kerf-gauge/              the kerf test and fit gauge
-src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art) are worked out there, off the window's thread
+src/renderer/src/background the background worker: drawings that take a while (star map, pattern, inlay, layered art, stencil) and the tumbler's artwork check are worked out there, off the window's thread
 src/renderer/src/ui        shared controls, the menu, the dialog, the side panel and the flat preview
 src/renderer/src/app       menu bar, projects, settings window, updates window, panel layout, the tool list, and what tools share (units, materials, fonts, the search for a place)
 tests/                     unit tests for everything under core, for project files (every tool's, in toolProject.test.ts) and for updates

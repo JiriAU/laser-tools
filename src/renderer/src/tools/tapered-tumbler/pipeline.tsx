@@ -5,10 +5,12 @@
  */
 
 import { type ReactNode, createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { keep, useBackground } from '../../background/client'
+import type { ArtworkCheckJob } from '../../background/jobs'
 import { type Layout, type LayoutInput, computeLayout } from '../../core/geometry/layout'
 import { type PatternShape, shapeSize } from '../../core/geometry/pattern'
-import { surfaceScale } from '../../core/geometry/surfaceScale'
-import { type Preflight, preflight } from '../../core/preflight/preflight'
+import { picturePixels } from '../../core/preflight/onTumbler'
+import type { Preflight } from '../../core/preflight/preflight'
 import { buildProfile } from '../../core/geometry/profile'
 import type { Pt } from '../../core/bezier/cubic'
 import { artworkOnZones, frameThrough } from '../../core/shape/keepOut'
@@ -61,8 +63,12 @@ export interface Pipeline {
   names: NamesState
   /** for every keep-out zone of the layout, whether the artwork runs into it */
   zoneHits: boolean[]
-  /** what the artwork check found in the loaded artwork; null while there is none to check */
+  /** what the artwork check found in the loaded artwork; null while there is none to check, or none checked yet */
   check: Preflight | null
+  /** the check is being worked out again in the background: what `check` holds is from before the last change */
+  checking: boolean
+  /** the artwork could not be checked */
+  checkFailed: boolean
   /**
    * The same job drawn for another layout, such as the same design on another tumbler:
    * warped paths and the images still to warp. With names in bulk, the name in the preview.
@@ -116,6 +122,8 @@ const EMPTY: Pipeline = {
   names: NO_NAMES,
   zoneHits: [],
   check: null,
+  checking: false,
+  checkFailed: false,
   drawFor: null
 }
 
@@ -145,6 +153,27 @@ function mergeDiagnostics(items: LoadedArtwork[]): Diagnostic[] {
     }
   }
   return [...byCode.values()]
+}
+
+/** The drawings of the loaded files: the same list for as long as the files are the same, whatever else about them changes. */
+function useDocs(items: LoadedArtwork[]): FlatDoc[] {
+  const last = useRef<FlatDoc[]>([])
+  return useMemo(() => {
+    const docs = items.map((item) => item.doc)
+    if (docs.length === last.current.length && docs.every((doc, i) => doc === last.current[i])) return last.current
+    last.current = docs
+    return docs
+  }, [items])
+}
+
+/** A value once it has stayed the same for a moment, so that a slider being dragged does not start work for every step. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
 }
 
 export function PipelineProvider(props: { children: ReactNode }): ReactNode {
@@ -345,42 +374,25 @@ export function PipelineProvider(props: { children: ReactNode }): ReactNode {
     return artworkOnZones(vector.warped, layout.zones.map((z) => z.rings), outlineOf)
   }, [base.layout, vector])
 
-  // The artwork check: what in the loaded artwork will not engrave the way it looks. It waits for a quiet moment.
+  // The artwork check: what in the loaded artwork will not engrave the way it looks. A large drawing takes
+  // seconds to look through, so it is done in the background: the window never waits for it, and until the
+  // answer for the newest settings is there the last one stays.
   const minLine = useSettings((s) => s.output.minLine)
   const pngDpi = useSettings((s) => s.output.pngDpi)
-  const toCheck = useMemo(() => {
-    if (!fixed || !base.layout || !base.input || items.length === 0) return null
-    return { placed: fixed.placed, layout: base.layout, shapes: base.input.pattern.shapes, size: base.input.pattern.size }
-  }, [fixed, base.layout, base.input, items.length])
-  const checked = useDeferredValue(toCheck)
-  const check = useMemo(() => {
-    if (!checked) return null
-    const layout = checked.layout
-    let scaleAt: ((x: number, y: number) => number) | null = null
-    if (layout.pattern) {
-      // every copy is true to its shape; the smallest copy says how small the shapes get
-      let smallest = 1
-      for (const copy of layout.pattern.copies) {
-        const drawn = shapeSize(checked.shapes[copy.shape] ?? { aspect: 1, scale: 1 }, checked.size)
-        if (drawn.w > 0) smallest = Math.min(smallest, copy.width / drawn.w)
-      }
-      scaleAt = () => smallest
-    } else {
-      scaleAt = (x, y) => surfaceScale(layout.map, layout.profile, x, y)
-    }
-    const pixelsOf = (image: FlatImage): { width: number; height: number } | null => {
-      const decoded = getDecoded(image.href)
-      return decoded ? { width: decoded.width, height: decoded.height } : null
-    }
-    try {
-      // a wrap right round meets itself at the seam: what the seam cuts is whole on the tumbler
-      const wrapWidth = layout.variant === 'continuous' ? layout.designW : undefined
-      return preflight(checked.placed, { minLine, dpi: pngDpi, scaleAt, pixelsOf, wrapWidth })
-    } catch {
-      // artwork the check cannot read is not a reason to stop: it is saved as before
-      return null
-    }
-  }, [checked, minLine, pngDpi])
+  const docs = useDocs(items)
+  const pixels = useMemo(() => picturePixels(docs, getDecoded), [docs])
+  // a pattern's shapes are fitted the way they were opened; one drawing made in the app keeps its own page
+  const checkBox = base.layout?.pattern ? box : oneBox
+  const toCheck = useMemo<ArtworkCheckJob | null>(() => {
+    if (!base.layout || !base.input || docs.length === 0) return null
+    return { docs: keep(docs), tumbler: base.input, fit: oneFit, box: checkBox, minLine, dpi: pngDpi, pixels }
+  }, [base.layout, base.input, docs, oneFit, checkBox, minLine, pngDpi, pixels])
+  const checked = useBackground('artworkCheck', useSettled(toCheck, 150))
+  // what was found in other artwork than is loaded now says nothing about this one
+  const check = toCheck && checked.input?.docs.kept === toCheck.docs.kept ? checked.value : null
+  const checking = toCheck !== null && checked.input !== toCheck
+  // artwork the check cannot read is not a reason to stop: it is saved as before
+  const checkFailed = toCheck !== null && !checking && checked.error !== null
 
   const value = useMemo<Pipeline>(() => {
     const usingTestPattern = items.length === 0 && !namesOn
@@ -411,9 +423,11 @@ export function PipelineProvider(props: { children: ReactNode }): ReactNode {
       names,
       zoneHits,
       check,
+      checking,
+      checkFailed,
       drawFor
     }
-  }, [base, vector, fixed, raster, rasterBusy, artwork, items, namesOn, names, zoneHits, check, drawFor])
+  }, [base, vector, fixed, raster, rasterBusy, artwork, items, namesOn, names, zoneHits, check, checking, checkFailed, drawFor])
 
   return <Context.Provider value={value}>{props.children}</Context.Provider>
 }

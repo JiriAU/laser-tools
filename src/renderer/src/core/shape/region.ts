@@ -12,6 +12,7 @@ import { ClipType, ClipperD, EndType, FillRule, JoinType, areaD, booleanOpD, inf
 import { type Pt, type Subpath, cubicsOf, evalCubic, lineSeg } from '../bezier/cubic'
 import { applyMatrix } from '../svg/transform'
 import type { FlatGroup, FlatNode, Rect } from '../svg/types'
+import { BoxIndex, boxOfPoints, boxesMeet, cellFor, paddedBox } from './boxIndex'
 
 export type Ring = Pt[]
 /** Rings that together bound an area: outer rings, and holes running the other way. */
@@ -70,6 +71,83 @@ export function subtract(a: Region, b: Region): Region {
 /** Where the two regions overlap. */
 export function overlap(a: Region, b: Region): Region {
   return booleanOpD(ClipType.Intersection, a, b, FillRule.NonZero, PRECISION)
+}
+
+/**
+ * The part of a clean region inside a box: `overlap` with the box, for a region as the functions
+ * here return them, whose rings do not cross. Only the rings that the edge of the box cuts are
+ * worked on; those wholly inside are taken as they are and those wholly beyond are left out,
+ * which is most of them when artwork of thousands of shapes is cut into bands.
+ */
+export function overlapBox(region: Region, box: Rect): Region {
+  const x1 = box.x + box.width
+  const y1 = box.y + box.height
+  const inside: Region = []
+  const cut: Region = []
+  for (const ring of region) {
+    const b = boxOfPoints(ring)
+    if (!b || b.x > x1 || b.y > y1 || b.x + b.width < box.x || b.y + b.height < box.y) continue
+    if (b.x >= box.x && b.y >= box.y && b.x + b.width <= x1 && b.y + b.height <= y1) inside.push(ring)
+    else cut.push(ring)
+  }
+  if (cut.length === 0) return inside
+  const frame: Ring = [
+    { x: box.x, y: box.y },
+    { x: x1, y: box.y },
+    { x: x1, y: y1 },
+    { x: box.x, y: y1 }
+  ]
+  return [...inside, ...overlap(cut, [frame])]
+}
+
+/** The box round a ring, worked out once: rings are not changed after they are made. */
+const ringBoxes = new WeakMap<Ring, Rect | null>()
+function boxOfRing(ring: Ring): Rect | null {
+  let box = ringBoxes.get(ring)
+  if (box === undefined) {
+    box = boxOfPoints(ring)
+    ringBoxes.set(ring, box)
+  }
+  return box
+}
+
+/** The rings of a region whose boxes meet a box, and the rest. */
+function ringsNear(region: Region, box: Rect): { near: Region; far: Region } {
+  const near: Region = []
+  const far: Region = []
+  for (const ring of region) {
+    const b = boxOfRing(ring)
+    if (b && boxesMeet(b, box)) near.push(ring)
+    else far.push(ring)
+  }
+  return { near, far }
+}
+
+/**
+ * `subtract(region, shape)` for a clean region, worked out only on the rings that come near the
+ * shape. A region built up from thousands of shapes, one at a time, is slow when every step goes
+ * through all of it again; the rings far from the shape are the same before and after.
+ *
+ * (A hole lies in the box of the ring it is a hole of. So a ring is never taken without the ring
+ * around it, and a hole left out is one the shape does not reach: it still counts out of
+ * whatever its ring has become.)
+ */
+export function subtractNear(region: Region, shape: Region): Region {
+  const box = regionBounds(shape)
+  if (!box || region.length === 0) return region
+  const { near, far } = ringsNear(region, box)
+  if (near.length === 0) return region
+  return far.length === 0 ? subtract(near, shape) : [...far, ...subtract(near, shape)]
+}
+
+/** `unite(region, shape)` for two clean regions, worked out only on the rings that come near the shape. */
+export function uniteNear(region: Region, shape: Region): Region {
+  const box = regionBounds(shape)
+  if (!box) return region
+  if (region.length === 0) return shape
+  const { near, far } = ringsNear(region, box)
+  if (near.length === 0) return [...region, ...shape]
+  return far.length === 0 ? unite(near, shape) : [...far, ...unite(near, shape)]
 }
 
 /**
@@ -167,15 +245,86 @@ export function ringContains(ring: Ring, p: Pt): boolean {
  * it. A shape inside a hole of another is a piece of its own.
  */
 export function piecesOf(region: Region): Region[] {
-  const outers = region.filter((ring) => ring.length >= 3 && areaD(ring) > 0).sort((a, b) => areaD(a) - areaD(b))
-  const pieces = outers.map((ring) => [ring])
-  for (const hole of region) {
-    if (hole.length < 3 || areaD(hole) >= 0) continue
+  // Areas and boxes are worked out once: a fine pattern or a traced picture has tens of thousands of rings.
+  const outers: { ring: Ring; area: number; box: Rect }[] = []
+  const holes: Ring[] = []
+  for (const ring of region) {
+    if (ring.length < 3) continue
+    const area = areaD(ring)
+    const box = area !== 0 ? boxOfPoints(ring) : null
+    if (area > 0 && box) outers.push({ ring, area, box })
+    else if (area < 0) holes.push(ring)
+  }
+  outers.sort((a, b) => a.area - b.area)
+  const pieces = outers.map((o) => [o.ring])
+  if (holes.length === 0) return pieces
+  // the outer rings are in a grid, so that a hole is held against those round it only
+  const boxes = outers.map((o) => o.box)
+  const index = new BoxIndex(cellFor(boxes))
+  boxes.forEach((box, i) => index.add(i, box))
+  for (const hole of holes) {
+    const p = hole[0]
     // the smallest outer ring around the hole is the one it belongs to
-    const at = outers.findIndex((ring) => ringContains(ring, hole[0]))
+    let at = -1
+    for (const i of index.meeting({ x: p.x, y: p.y, width: 0, height: 0 })) {
+      if ((at < 0 || i < at) && ringContains(outers[i].ring, p)) at = i
+    }
     if (at >= 0) pieces[at].push(hole)
   }
   return pieces
+}
+
+/**
+ * In how many separate places each piece, grown by `reach`, lies on a region.
+ *
+ * Artwork of many shapes loses thousands of small pieces, and holding each against the whole
+ * region takes minutes. So pieces that keep clear of one another are asked about together, in
+ * one step for all of them, and only against the rings of the region that come near them.
+ */
+export function joinsOf(pieces: Region[], reach: number, region: Region): number[] {
+  const counts = pieces.map(() => 0)
+  if (pieces.length === 0 || region.length === 0) return counts
+  // a grown piece stays inside its box made larger by the reach, and a little for the rounding
+  const pad = reach + 0.01
+  const boxes = pieces.map((piece) => paddedBox(regionBounds(piece) ?? { x: 0, y: 0, width: 0, height: 0 }, pad))
+  const cell = cellFor(boxes)
+
+  // Pieces whose boxes keep clear of each other go into one batch: what is found in a box then belongs to its piece alone.
+  const batches: { members: number[]; index: BoxIndex }[] = []
+  boxes.forEach((box, i) => {
+    let batch = batches.find((b) => !b.index.meets(box))
+    if (!batch) {
+      batch = { members: [], index: new BoxIndex(cell) }
+      batches.push(batch)
+    }
+    batch.members.push(i)
+    batch.index.add(i, box)
+  })
+
+  const ringBoxes = region.map((ring) => boxOfPoints(ring))
+  const rings = new BoxIndex(cellFor(ringBoxes.flatMap((b) => (b ? [b] : []))))
+  ringBoxes.forEach((box, i) => {
+    if (box) rings.add(i, box)
+  })
+
+  for (const batch of batches) {
+    const near = new Set<number>()
+    for (const i of batch.members) for (const r of rings.meeting(boxes[i])) near.add(r)
+    if (near.size === 0) continue
+    const grown = grow(
+      batch.members.flatMap((i) => pieces[i]),
+      reach
+    )
+    // the rings in the order the region has them, so that the answer does not depend on how they were found
+    const local = [...near].sort((a, b) => a - b).map((r) => region[r])
+    for (const part of piecesOf(overlap(grown, local))) {
+      const at = part[0][0]
+      const point = { x: at.x, y: at.y, width: 0, height: 0 }
+      const owner = batch.index.meeting(point).find((i) => boxesMeet(boxes[i], point))
+      if (owner !== undefined) counts[owner]++
+    }
+  }
+  return counts
 }
 
 /**
@@ -183,6 +332,12 @@ export function piecesOf(region: Region): Region[] {
  * in the roomiest piece. Null when no place has that much room.
  */
 export function roomyPoint(region: Region, clearance: number, tolerance = CURVE_TOLERANCE): Pt | null {
+  if (clearance > 0) {
+    // A disc of that radius has to fit: a region too small for it is told without shrinking it, which is
+    // slow work and adds up when a design is hundreds of small pieces.
+    const size = regionBounds(region)
+    if (!size || Math.min(size.width, size.height) < 2 * clearance || regionArea(region) < Math.PI * clearance * clearance) return null
+  }
   const inner = clearance > 0 ? grow(region, -clearance, tolerance) : unite(region)
   let best: Region | null = null
   let bestArea = 0

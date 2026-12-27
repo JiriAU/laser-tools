@@ -13,7 +13,7 @@
  */
 
 import type { Pt, Subpath } from '../bezier/cubic'
-import { CURVE_TOLERANCE, type Region, doubled, grow, overlap, piecesOf, regionArea, regionBounds, regionOf, subtract, unite } from '../shape/region'
+import { CURVE_TOLERANCE, type Region, doubled, grow, joinsOf, overlap, overlapBox, piecesOf, regionArea, regionBounds, regionOf, subtract, unite } from '../shape/region'
 import { applyMatrix } from '../svg/transform'
 import type { FlatGroup, FlatImage, FlatNode, FlatPath, Rect } from '../svg/types'
 
@@ -209,13 +209,19 @@ export function thinDetails(fills: Region, width: number): Region[] {
   if (lost.length === 0) return []
   const unit = width * width
   const reach = Math.max(0.02, width * 0.2)
-  return piecesOf(lost).filter((piece) => {
-    const area = regionArea(piece)
+  const pieces = piecesOf(lost)
+  const areas = pieces.map(regionArea)
+  // only a piece of a middling size has to be looked at more closely: how it joins the wide part
+  const unsure = pieces.flatMap((_, i) => (areas[i] >= 0.2 * unit && areas[i] <= 2.5 * unit ? [i] : []))
+  const joins = joinsOf(unsure.map((i) => pieces[i]), reach, opened)
+  const joinsAt = new Map(unsure.map((i, k) => [i, joins[k]]))
+  return pieces.filter((_, i) => {
+    const area = areas[i]
     if (area < 0.2 * unit) return false
     if (area > 2.5 * unit) return true
-    const joins = piecesOf(overlap(grow(piece, reach), opened)).length
+    const n = joinsAt.get(i) ?? 0
     // a point joins the wide part in one place, a neck in two, a shape of its own in none
-    return joins !== 1 && (joins === 0 || area > 0.3 * unit)
+    return n !== 1 && (n === 0 || area > 0.3 * unit)
   })
 }
 
@@ -273,9 +279,9 @@ function findThin(fills: Region, minLine: number, scaleAt: PreflightOptions['sca
     const width = minLine / band.scale
     // some of the artwork beyond the band is looked at with it, so that the cut makes nothing look thin
     const m = 3 * width
-    const rect = (pad: number): Region => [boxRing({ x: box.x - m, y: band.y0 - pad, width: box.width + 2 * m, height: band.y1 - band.y0 + 2 * pad })]
-    for (const piece of thinDetails(overlap(fills, rect(m)), width)) {
-      const inBand = overlap(piece, rect(0))
+    const rect = (pad: number): Rect => ({ x: box.x - m, y: band.y0 - pad, width: box.width + 2 * m, height: band.y1 - band.y0 + 2 * pad })
+    for (const piece of thinDetails(overlapBox(fills, rect(m)), width)) {
+      const inBand = overlap(piece, [boxRing(rect(0))])
       if (regionArea(inBand) > 0.2 * width * width) places.push(inBand)
     }
   }
