@@ -152,8 +152,10 @@ export function FlatPreview(props: {
         <g dangerouslySetInnerHTML={{ __html: markup }} />
         {props.overlay && size && props.overlay(Math.max(current.w / size.w, current.h / size.h))}
       </svg>
-      <div className="pointer-events-none absolute bottom-2 left-3 text-[11px] text-faint">{props.hint ?? 'Scroll to zoom · drag to move · double-click to fit'}</div>
-      {props.legend && <div className="pointer-events-none absolute right-3 bottom-2 flex items-center gap-3 text-[11px] text-muted">{props.legend}</div>}
+      <div className="pointer-events-none absolute right-3 bottom-2 left-3 flex items-center justify-between gap-4 text-[11px]">
+        <div className="min-w-0 truncate text-faint">{props.hint ?? 'Scroll to zoom · drag to move · double-click to fit'}</div>
+        {props.legend && <div className="flex shrink-0 items-center gap-3 text-muted">{props.legend}</div>}
+      </div>
     </div>
   )
 }
