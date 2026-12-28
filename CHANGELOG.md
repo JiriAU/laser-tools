@@ -2,6 +2,13 @@
 
 The newest version is at the top. Inside the app, Help > Check for updates shows the same notes.
 
+## 0.10.0
+
+- The map tools show a map of the place. When a place was found in Streets, Topo map or Stars, a map of it comes up under the search, with a mark in the middle. Drag the map until the mark is exactly where the middle of your map should be, and zoom with the two buttons or the mouse wheel. An orange line shows what the tool will make there. "Larger" opens the map in a window of its own, and "Hide the map" puts it away.
+- The map is the map of OpenStreetMap. It is fetched over the internet while it is shown, and not before a place was found or the map was asked for.
+- Project files now end in .ltproj. Projects saved before, which end in .etproj, still open, and Save keeps them where they are.
+- A new icon for the app: a laser at work, in place of the tumbler.
+
 ## 0.9.0
 
 - Undo and redo in every tool: Edit > Undo (Ctrl+Z) and Redo (Ctrl+Y), and two arrows beside the menus. They take back and make again whatever a project holds: a setting, a file that was opened or taken away, a part on a list. Each tool has its own steps.
