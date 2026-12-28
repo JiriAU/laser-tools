@@ -191,7 +191,7 @@ The tiles come through the main process like all map data (`fetchMap`, request k
 - The credit is on the map, in its corner, always (`data-map-credit`).
 - A tile is kept on disk for a month (`map-cache/tiles`, cleared of older ones once a run) and in memory while the app runs (`app/mapTiles.ts`), so the same tile is not asked for twice.
 - Only what is on screen is fetched, six tiles at a time, and a tile that left the view before its turn is not fetched at all. Nothing is fetched ahead, and there must never be a way to download an area.
-- The map is shown only after the user found or picked a place, or asked for it (`app/placeMap.ts`): the app starts with it hidden every time, and "Hide the map" keeps it hidden.
+- The map is shown only after the user found or picked a place, or asked for it (`app/placeMapStore.ts`): the app starts with it hidden every time, and "Hide the map" keeps it hidden.
 - A tile the server did not give is not asked for again for twenty seconds, so dragging the map does not hammer a server that is down or that turns the app away.
 
 The policy also recommends that the address of the tiles can be changed without an update of the app. It cannot: the address is the one constant `TILE_URL`. When the map is ever served from somewhere else, that is the place.

@@ -7,7 +7,7 @@ import { type GroundPoint, LEAST_ZOOM, type LatLon, TILE_SIZE, groundSpan, groun
 import { OSM_CREDIT } from '../core/streetmap/osm'
 import { errorText } from '../platform'
 import { fetchTile, tileInHand } from './mapTiles'
-import { usePlaceMap } from './placeMap'
+import { usePlaceMap } from './placeMapStore'
 
 /** The zoom with nothing to fit into the view: a town and what lies round it. */
 const TOWN_ZOOM = 12

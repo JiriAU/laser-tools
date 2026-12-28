@@ -9,7 +9,7 @@ import { errorText, platform } from '../platform'
 import { Button, Field, Select, TextInput } from '../ui/controls'
 import { Dialog } from '../ui/Dialog'
 import { PlaceMap } from './PlaceMap'
-import { hidePlaceMap, placeFound, showPlaceMap, usePlaceMap } from './placeMap'
+import { hidePlaceMap, placeFound, showPlaceMap, usePlaceMap } from './placeMapStore'
 import { forgetPlace, noteFoundPlace, useUsedPlaces } from './usedPlaces'
 
 type Found = { kind: 'idle' } | { kind: 'busy' } | { kind: 'places'; asked: string; places: FoundPlace[]; picked: number } | { kind: 'failed'; text: string }
