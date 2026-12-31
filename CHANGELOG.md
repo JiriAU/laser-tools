@@ -7,6 +7,7 @@ The newest version is at the top. Inside the app, Help > Check for updates shows
 - The tumbler tool no longer asks which diameter a chuck works from. The file is always made for the largest diameter of the tumbler, and Rotary shows that diameter to type into xTool Studio. It no longer changes when the design is moved or resized.
 - A project saved with another choice opens with the largest diameter. Before you engrave it again, type the diameter the app shows into xTool Studio.
 - A roller keeps its own setting, since it turns the tumbler where its wheels touch.
+- A photo saved as dots in a PNG is black and white right to its edge. On some computers the outermost row of dots came out very slightly see-through.
 
 ## 0.10.0
 

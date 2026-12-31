@@ -7,9 +7,10 @@ import type { PendingImage } from '../../core/svg/patternWarp'
 import { setPngDpi } from '../../core/raster/png'
 import { replaceImages, warpGroup } from '../../core/svg/document'
 import { contentBox } from '../../core/svg/flatten'
+import { paintLayers, pixelPlace } from '../../core/svg/layers'
 import { type Orientation, orient, serializeSvg } from '../../core/svg/serialize'
 import { type SeamBand, designTemplate, envelopeFrameGroup } from '../../core/svg/template'
-import { IDENTITY } from '../../core/svg/transform'
+import { IDENTITY, multiply } from '../../core/svg/transform'
 import type { FlatGroup, FlatImage } from '../../core/svg/types'
 import { MM_PER_INCH } from '../../core/svg/units'
 import { fileNames, placeName } from '../../core/text/names'
@@ -83,11 +84,17 @@ async function imagesFor(vectors: FlatGroup, pending: PendingImage[], input: Lay
   return replaceImages(vectors, (img) => done.get(img) ?? null)
 }
 
-/** The laser file: warped paths plus images warped at the export resolution, turned for the canvas. */
-export async function buildOutput(p: Pipeline, s: Settings): Promise<BuiltOutput> {
+/** What the laser file is made of: warped paths plus images warped at the export resolution, and how they are turned for the canvas. */
+async function buildDrawing(p: Pipeline, s: Settings): Promise<{ root: FlatGroup; o: Orientation }> {
   if (!p.layout || !p.input || !p.warpedVectors) throw new Error('There is nothing to export yet.')
   const o = orient(p.layout.bounds, s.output.rim, s.output.mirror)
-  const root = await withImages(p.warpedVectors, p, s, o)
+  return { root: await withImages(p.warpedVectors, p, s, o), o }
+}
+
+/** The laser file as an SVG. */
+export async function buildOutput(p: Pipeline, s: Settings): Promise<BuiltOutput> {
+  if (!p.layout) throw new Error('There is nothing to export yet.')
+  const { root, o } = await buildDrawing(p, s)
   const svg = serializeSvg(root, {
     widthMm: o.width,
     heightMm: o.height,
@@ -199,36 +206,78 @@ export async function exportSvg(p: Pipeline, s: Settings): Promise<string | null
   })
 }
 
-/**
- * Draw an SVG into a bitmap at a given resolution. The drawing is not stretched to the whole
- * number of pixels the bitmap has: images in it were made on this pixel grid, and stay on it.
- */
-export async function rasterizeSvg(svg: string, widthMm: number, heightMm: number, dpi: number): Promise<Uint8Array> {
-  const width = Math.max(1, Math.round((widthMm * dpi) / MM_PER_INCH))
-  const height = Math.max(1, Math.round((heightMm * dpi) / MM_PER_INCH))
-  if (width * height > 120_000_000) throw new Error('That image would be too large. Choose a lower DPI.')
+/** Draw an SVG onto a canvas, `width` by `height` pixels large. */
+async function drawSvg(ctx: CanvasRenderingContext2D, svg: string, width: number, height: number): Promise<void> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   try {
     const img = new Image()
     img.src = url
     await img.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Could not create the image.')
-    ctx.drawImage(img, 0, 0, (widthMm * dpi) / MM_PER_INCH, (heightMm * dpi) / MM_PER_INCH)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (!blob) throw new Error('Could not create the image.')
-    return setPngDpi(new Uint8Array(await blob.arrayBuffer()), dpi)
+    ctx.drawImage(img, 0, 0, width, height)
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
+/**
+ * Put an image of the laser file onto the canvas of its picture. The image was made on the
+ * picture's grid of pixels, so it is copied there pixel for pixel, with nothing stretched and no
+ * edge to soften. Only an image that is not on the grid, as one made coarser because it is very
+ * large, is stretched to its place.
+ */
+async function drawPicture(ctx: CanvasRenderingContext2D, image: FlatImage, o: Orientation, perMm: number): Promise<void> {
+  const picture = new Image()
+  picture.src = image.href
+  await picture.decode()
+  const onCanvas = multiply(o.matrix, image.matrix)
+  const place = pixelPlace(onCanvas, perMm, picture.naturalWidth, picture.naturalHeight)
+  ctx.save()
+  ctx.globalAlpha = image.opacity
+  if (place) {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(picture, place.x, place.y, picture.naturalWidth, picture.naturalHeight)
+  } else {
+    ctx.imageSmoothingEnabled = !image.crisp
+    ctx.setTransform(onCanvas[0] * perMm, onCanvas[1] * perMm, onCanvas[2] * perMm, onCanvas[3] * perMm, onCanvas[4] * perMm, onCanvas[5] * perMm)
+    ctx.drawImage(picture, 0, 0, 1, 1)
+  }
+  ctx.restore()
+}
+
+/**
+ * Draw the laser file into a bitmap at a given resolution. The drawing is not stretched to the
+ * whole number of pixels the bitmap has: images in it were made on this pixel grid, and stay on it.
+ *
+ * The browser draws the paths. It does not draw the images, though an SVG of the whole file would
+ * hold them: an SVG gives an image's place in decimals, a hair off the pixels, and a graphics card
+ * then softens the image's outermost row of pixels. Dots there were no longer black or white. So
+ * the file is drawn in layers, the paths as SVGs and every image copied in between as it is.
+ */
+export async function rasterizeDrawing(root: FlatGroup, o: Orientation, dpi: number): Promise<Uint8Array> {
+  const perMm = dpi / MM_PER_INCH
+  const width = Math.max(1, Math.round(o.width * perMm))
+  const height = Math.max(1, Math.round(o.height * perMm))
+  if (width * height > 120_000_000) throw new Error('That image would be too large. Choose a lower DPI.')
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Could not create the image.')
+  for (const layer of paintLayers(root)) {
+    if (layer.kind === 'image') await drawPicture(ctx, layer.image, o, perMm)
+    else {
+      const svg = serializeSvg(layer.group, { widthMm: o.width, heightMm: o.height, toCanvas: o.matrix, dpi: LASER_DPI })
+      await drawSvg(ctx, svg, o.width * perMm, o.height * perMm)
+    }
+  }
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!blob) throw new Error('Could not create the image.')
+  return setPngDpi(new Uint8Array(await blob.arrayBuffer()), dpi)
+}
+
 export async function exportPng(p: Pipeline, s: Settings): Promise<string | null> {
-  const out = await buildOutput(p, s)
-  const png = await rasterizeSvg(out.svg, out.widthMm, out.heightMm, s.output.pngDpi)
+  const { root, o } = await buildDrawing(p, s)
+  const png = await rasterizeDrawing(root, o, s.output.pngDpi)
   return platform.saveFile({
     title: 'Save distorted PNG',
     defaultName: `${baseName(p)}-tumbler-${s.output.pngDpi}dpi.png`,
