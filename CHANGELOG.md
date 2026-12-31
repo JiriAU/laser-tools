@@ -2,6 +2,12 @@
 
 The newest version is at the top. Inside the app, Help > Check for updates shows the same notes.
 
+## 0.10.1
+
+- The tumbler tool no longer asks which diameter a chuck works from. The file is always made for the largest diameter of the tumbler, and Rotary shows that diameter to type into xTool Studio. It no longer changes when the design is moved or resized.
+- A project saved with another choice opens with the largest diameter. Before you engrave it again, type the diameter the app shows into xTool Studio.
+- A roller keeps its own setting, since it turns the tumbler where its wheels touch.
+
 ## 0.10.0
 
 - The map tools show a map of the place. When a place was found in Streets, Topo map or Stars, a map of it comes up under the search, with a mark in the middle. Drag the map until the mark is exactly where the middle of your map should be, and zoom with the two buttons or the mouse wheel. An orange line shows what the tool will make there. "Larger" opens the map in a window of its own, and "Hide the map" puts it away.
