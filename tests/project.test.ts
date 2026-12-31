@@ -12,7 +12,7 @@ import {
   settingsFromProject,
   writeProjectData
 } from '../src/renderer/src/tools/tapered-tumbler/projectData'
-import { DEFAULTS, type Settings } from '../src/renderer/src/tools/tapered-tumbler/settings'
+import { DEFAULTS, type Settings, machineFor } from '../src/renderer/src/tools/tapered-tumbler/settings'
 import { SETTINGS_VERSION } from '../src/renderer/src/tools/tapered-tumbler/settingsMigration'
 
 /** Settings that differ from the defaults in every part a project holds, and in parts it does not. */
@@ -181,13 +181,44 @@ describe('tumbler project', () => {
       },
       SETTINGS_VERSION
     )
+    // the rotary is a chuck again, and a chuck works from the largest diameter only
     expect(back).toEqual({
       ...BLANK_PROJECT,
-      machine: { ...BLANK_PROJECT.machine, dRefMode: 'at', dRefAt: 12 }
+      machine: { ...BLANK_PROJECT.machine, dRefAt: 12 }
     })
     expect('somethingElse' in back).toBe(false)
     expect(readProjectSettings(null, SETTINGS_VERSION)).toEqual(BLANK_PROJECT)
     expect(readProjectSettings('text', SETTINGS_VERSION)).toEqual(BLANK_PROJECT)
+  })
+
+  it('opens a project saved while a chuck had a choice of diameters with the largest diameter', () => {
+    expect(BLANK_PROJECT.rotary).toBe('chuck')
+    expect(BLANK_PROJECT.machine.dRefMode).toBe('large')
+    // "centre" and "small" were choices of a chuck up to version 0.10.0, and "custom" a diameter typed for it
+    for (const dRefMode of ['centre', 'small', 'custom', 'at', 'large']) {
+      const back = readProjectSettings({ rotary: 'chuck', machine: { dRefMode, dRefCustom: 64, dRefAt: 20, tiltMode: 'none' } }, SETTINGS_VERSION)
+      expect(back.machine).toEqual({ dRefMode: 'large', dRefCustom: 64, dRefAt: 20, tiltMode: 'none', tiltCustomDeg: 0 })
+    }
+    // a roller keeps where its diameter comes from, with the numbers that go with it
+    const roller = (dRefMode: string): string =>
+      readProjectSettings({ rotary: 'roller', machine: { dRefMode, dRefCustom: 64, dRefAt: 20 } }, SETTINGS_VERSION).machine.dRefMode
+    expect(roller('at')).toBe('at')
+    expect(roller('custom')).toBe('custom')
+    // and never works from the largest diameter, which is not where its wheels are
+    expect(roller('large')).toBe('at')
+    expect(roller('centre')).toBe('at')
+  })
+
+  it('lets the rotary decide which diameter it works from', () => {
+    const m = DEFAULTS.machine
+    expect(machineFor('chuck', { ...m, dRefMode: 'custom' }).dRefMode).toBe('large')
+    expect(machineFor('chuck', { ...m, dRefMode: 'at' }).dRefMode).toBe('large')
+    expect(machineFor('roller', { ...m, dRefMode: 'large' }).dRefMode).toBe('at')
+    expect(machineFor('roller', { ...m, dRefMode: 'custom', dRefCustom: 71.3 })).toEqual({ ...m, dRefMode: 'custom', dRefCustom: 71.3 })
+    // what is right already is handed back as it is, so that nothing looks changed
+    expect(machineFor('chuck', m)).toBe(m)
+    const at = { ...m, dRefMode: 'at' as const }
+    expect(machineFor('roller', at)).toBe(at)
   })
 
   it('knows the words every choice may be', () => {

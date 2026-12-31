@@ -130,6 +130,7 @@ export function RotaryPanel(): ReactNode {
   const { layout } = usePipeline()
   const m = s.machine
   const num = { factor: u.factor, unit: u.unit, decimals: u.decimals, step: u.step }
+  const fine = u.unit === 'in' ? 3 : 2
   const lift = layout ? s.shimSpan * Math.sin(layout.tilt) : 0
 
   return (
@@ -146,29 +147,15 @@ export function RotaryPanel(): ReactNode {
       />
 
       {s.rotary === 'chuck' ? (
-        <>
-          <Field
-            label="Diameter in software"
-            hint="The diameter (or perimeter) you type into xTool Studio. Any choice works as long as it matches what you type."
-          >
-            <Select
-              ariaLabel="Diameter in software"
-              value={m.dRefMode === 'at' ? 'centre' : m.dRefMode}
-              onChange={(dRefMode) => s.patchMachine({ dRefMode })}
-              options={[
-                { value: 'centre', label: 'At graphic centre' },
-                { value: 'large', label: 'Largest diameter' },
-                { value: 'small', label: 'Smallest diameter' },
-                { value: 'custom', label: 'Custom' }
-              ]}
-            />
-          </Field>
-          {m.dRefMode === 'custom' && (
-            <Field label="Custom diameter">
-              <NumberInput value={m.dRefCustom} onChange={(dRefCustom) => s.patchMachine({ dRefCustom })} min={1} {...num} />
-            </Field>
-          )}
-        </>
+        // A chuck turns the tumbler by an angle, so the file is made for one diameter and that one is typed in.
+        layout && (
+          <>
+            <Stat label="Type into xTool Studio" value={`⌀ ${u.fmt(layout.dRef, fine)}`} sub={`Perimeter ${u.fmt(Math.PI * layout.dRef, fine)}`} />
+            <p className="m-0 text-[12px] leading-snug text-faint">
+              The largest diameter of the tumbler. The saved file is made for it, wherever the design sits.
+            </p>
+          </>
+        )
       ) : (
         <>
           <Note>
@@ -244,12 +231,8 @@ export function RotaryPanel(): ReactNode {
       )}
       <LayoutWarnings />
 
-      {layout && (
-        <Stat
-          label={s.rotary === 'chuck' ? 'Type into xTool Studio' : 'Effective rotary diameter'}
-          value={`⌀ ${u.fmt(layout.dRef, u.unit === 'in' ? 3 : 2)}`}
-          sub={`Perimeter ${u.fmt(Math.PI * layout.dRef, u.unit === 'in' ? 3 : 2)}`}
-        />
+      {layout && s.rotary === 'roller' && (
+        <Stat label="Effective rotary diameter" value={`⌀ ${u.fmt(layout.dRef, fine)}`} sub={`Perimeter ${u.fmt(Math.PI * layout.dRef, fine)}`} />
       )}
     </>
   )

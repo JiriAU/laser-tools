@@ -3,7 +3,7 @@ import { type LayoutInput, buildProfile, computeLayout, diameterAt } from '../sr
 import { sizeFileName, sizeFor } from '../src/renderer/src/core/geometry/sizeSet'
 import { PATTERN } from './patternInput'
 
-const machine: LayoutInput['machine'] = { dRefMode: 'centre', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
+const machine: LayoutInput['machine'] = { dRefMode: 'large', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
 
 function tumbler(rim: number, base: number, height: number): LayoutInput['profilePoints'] {
   return [

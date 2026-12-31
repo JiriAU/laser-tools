@@ -150,7 +150,7 @@ export const DEFAULTS: Settings = {
   },
   continuous: { top: 15, bottom: 15, mapping: 'conformal', trueAt: 0.5, seamAdjust: 0 },
   rotary: 'chuck',
-  machine: { dRefMode: 'centre', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 },
+  machine: { dRefMode: 'large', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 },
   shimSpan: 200,
   output: { rim: 'left', mirror: false, pngDpi: 254, designDpi: 72, minLine: 0.1 },
   artworkFit: 'contain',
@@ -160,4 +160,14 @@ export const DEFAULTS: Settings = {
   names: { enabled: false, list: '', fontId: '', fontLabel: '', capHeight: 10, second: '', secondHeight: 5, dx: 0, dy: 0, maxWidth: 0, rule: 'shrink', shown: 0 },
   // the graphics start as bare steel showing through the coating
   view: { tab: '2d', corrected: true, showFrame: true, showChecks: true, bodyColor: '#1f3a5f', graphicColor: '#dfe3e8' }
+}
+
+/**
+ * The machine settings as the rotary takes them. A chuck always works from the tumbler's largest
+ * diameter, a roller from where its wheels touch or from a measured diameter. Settings and
+ * projects saved while a chuck had a choice of diameters, or edited by hand, come out right here.
+ */
+export function machineFor(rotary: Settings['rotary'], machine: MachineInput): MachineInput {
+  const dRefMode = rotary === 'chuck' ? 'large' : machine.dRefMode === 'custom' ? 'custom' : 'at'
+  return machine.dRefMode === dRefMode ? machine : { ...machine, dRefMode }
 }

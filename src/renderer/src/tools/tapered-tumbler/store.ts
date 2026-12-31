@@ -4,7 +4,7 @@ import type { LayoutInput, MachineInput } from '../../core/geometry/layout'
 import type { PatternShape } from '../../core/geometry/pattern'
 import { type ProfilePoint, coneProfile, pointsFromSlant } from '../../core/geometry/profile'
 import { readZones } from '../../core/geometry/zones'
-import { DEFAULTS, type PatternSettings, type ProfileState, type Settings } from './settings'
+import { DEFAULTS, type PatternSettings, type ProfileState, type Settings, machineFor } from './settings'
 import { SETTINGS_VERSION, migrateSettings } from './settingsMigration'
 
 export { DEFAULTS } from './settings'
@@ -43,18 +43,8 @@ export const useSettings = create<Settings & Actions>()(
       patchQr: (p) => set((s) => ({ qr: { ...s.qr, ...p } })),
       patchNames: (p) => set((s) => ({ names: { ...s.names, ...p } })),
       patchView: (p) => set((s) => ({ view: { ...s.view, ...p } })),
-      setRotary: (rotary) =>
-        set((s) => {
-          // A chuck works from a typed diameter; a roller from where its wheels touch.
-          const mode = s.machine.dRefMode
-          if (rotary === 'roller' && mode !== 'at' && mode !== 'custom') {
-            return { rotary, machine: { ...s.machine, dRefMode: 'at' as const } }
-          }
-          if (rotary === 'chuck' && mode === 'at') {
-            return { rotary, machine: { ...s.machine, dRefMode: 'centre' as const } }
-          }
-          return { rotary }
-        }),
+      // A chuck works from the tumbler's largest diameter; a roller from where its wheels touch.
+      setRotary: (rotary) => set((s) => ({ rotary, machine: machineFor(rotary, s.machine) })),
       reset: () => set(DEFAULTS)
     }),
     {
@@ -71,7 +61,7 @@ export const useSettings = create<Settings & Actions>()(
           logo: { ...current.logo, ...s.logo },
           pattern: { ...current.pattern, ...s.pattern, random: { ...current.pattern.random, ...s.pattern?.random } },
           continuous: { ...current.continuous, ...s.continuous },
-          machine: { ...current.machine, ...s.machine },
+          machine: machineFor(s.rotary ?? current.rotary, { ...current.machine, ...s.machine }),
           output: { ...current.output, ...s.output },
           imageDots: { ...current.imageDots, ...s.imageDots },
           qr: { ...current.qr, ...s.qr },

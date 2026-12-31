@@ -36,13 +36,15 @@ export type Variant = 'logo' | 'pattern' | 'continuous'
 export interface MachineInput {
   /**
    * Which diameter the rotary works from:
-   *  centre  diameter at the middle of the graphic
-   *  large   largest diameter of the tumbler
-   *  small   smallest diameter of the tumbler
-   *  at      diameter at dRefAt mm from the rim (roller drive wheels)
-   *  custom  dRefCustom
+   *  large   largest diameter of the tumbler (a chuck: the one typed into the laser software)
+   *  at      diameter at dRefAt mm from the rim (a roller: where the driven wheels touch)
+   *  custom  dRefCustom (a roller: the diameter measured with a test band)
+   *
+   * A chuck turns the tumbler by an angle, so any diameter gives the same engraving as long as
+   * the same one is typed into the software. The largest is used: it depends on the tumbler
+   * alone, not on where the design sits.
    */
-  dRefMode: 'centre' | 'large' | 'small' | 'at' | 'custom'
+  dRefMode: 'large' | 'at' | 'custom'
   dRefCustom: number
   dRefAt: number
   tiltMode: 'auto' | 'none' | 'custom'
@@ -291,12 +293,6 @@ export function computeLayout(input: LayoutInput): Layout {
   const m = input.machine
   let dRef: number
   switch (m.dRefMode) {
-    case 'large':
-      dRef = profile.dMax
-      break
-    case 'small':
-      dRef = profile.dMin
-      break
     case 'at':
       dRef = diameterAt(profile, clamp(m.dRefAt, 0, L))
       break
@@ -304,7 +300,7 @@ export function computeLayout(input: LayoutInput): Layout {
       dRef = m.dRefCustom
       break
     default:
-      dRef = diameterAt(profile, clamp(sMid, 0, L))
+      dRef = profile.dMax
   }
   if (!(dRef > 0)) throw new Error('The reference diameter must be greater than zero.')
 

@@ -88,7 +88,7 @@ Left panel:
   - **Logo**: a graphic at a given size and distance from the rim. Its shape is kept exact.
   - **Pattern wrap**: one shape or several, repeated over the tumbler. Every copy is corrected on its own, so it keeps its true size and shape wherever it sits. See below.
   - **Continuous wrap**: one drawing all the way round that joins seamlessly at the back. Shapes stay correct; their size follows the diameter.
-- **Rotary**: chuck or roller, and the tilt. The app shows the diameter to type into xTool Studio.
+- **Rotary**: chuck or roller, and the tilt. For a chuck the app shows the diameter to type into xTool Studio: the largest diameter of the tumbler, which the saved file is made for.
   On rollers, "Check it with a test band" saves a band to engrave on masking tape: one or two lines a little longer than one turn, each with a ruler at its start and a pointer at its end. The number the pointer lands on gives the real diameter. A square and a circle on the band show any stretch.
 
 Right panel:

@@ -715,7 +715,7 @@ describe('pattern: keeping shapes apart', () => {
 })
 
 describe('pattern: maps', () => {
-  const machine: LayoutInput['machine'] = { dRefMode: 'centre', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
+  const machine: LayoutInput['machine'] = { dRefMode: 'large', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
   const base: LayoutInput = {
     profilePoints: CONE_POINTS,
     variant: 'pattern',

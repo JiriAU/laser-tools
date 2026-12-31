@@ -115,6 +115,21 @@ writeFileSync(
     data: { settings: { distance: 5, hanger: 'hole' }, artwork: { name: 'badge.svg', data: Buffer.from(badge).toString('base64'), with: { width: 60 } } }
   })
 )
+// A tumbler project saved while a chuck still had a choice of diameters, with one typed in for it.
+const olderFile = join(work, 'Smoke older chuck.etproj')
+writeFileSync(
+  olderFile,
+  JSON.stringify({
+    format: 'engraving-tools-project',
+    version: 1,
+    tool: 'tapered-tumbler',
+    data: {
+      settingsVersion: 2,
+      settings: { variant: 'logo', profile: { rimD: 76, baseD: 91, height: 140 }, logo: { width: 50, height: 30, top: 60 }, rotary: 'chuck', machine: { dRefMode: 'custom', dRefCustom: 64 } },
+      artwork: []
+    }
+  })
+)
 const goneFile = join(work, 'Smoke trace.etproj')
 writeFileSync(goneFile, JSON.stringify({ format: 'engraving-tools-project', version: 1, tool: 'image-trace', data: { settings: {} } }))
 
@@ -354,6 +369,9 @@ const MENU_ITEM = (menu, label) => `(async () => {
 const KEY = (init) => `window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} }))`
 const FIELD = (label) =>
   `[...document.querySelectorAll('label')].find((e) => e.textContent.trim() === ${JSON.stringify(label)})?.parentElement.querySelector('input')?.value`
+// What a line of results, or a figure in a box, shows beside its label.
+const READOUT = (label) =>
+  `([...document.querySelectorAll('div, span')].find((e) => e.children.length === 0 && e.textContent === ${JSON.stringify(label)})?.nextElementSibling?.textContent ?? '')`
 const TOOL = (short) => `Array.from(document.querySelectorAll('nav[aria-label="Tools"] button[data-tool-id]')).find((b) => b.textContent.trim() === ${JSON.stringify(short)}).click()`
 const BUTTON = (text) => `Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === ${JSON.stringify(text)})`
 // Type into a text box or pick from a list the way a person would, so that the page hears of it.
@@ -728,6 +746,22 @@ try {
   })()`)
   check('roller rotary offers the seam test band', band)
 
+  // A chuck has no choice of diameters any more: the file is made for the tumbler's largest one,
+  // and that is the one shown to type in, under Rotary and under Export. A roller keeps its own.
+  const chuck = await evaluate(`(async () => {
+    const largest = '⌀ ' + Math.max(Number(${FIELD('Rim diameter')}), Number(${FIELD('Base diameter')})).toFixed(2) + ' mm'
+    const shown = ${READOUT('Type into xTool Studio')}
+    const choice = !!document.querySelector('select[aria-label="Diameter in software"]')
+    const atLaser = ${READOUT('Rotary diameter to type in')}
+    ${RADIO('Rotary type', 'Roller')}.click()
+    ${WAIT(300)}
+    const roller = [!!document.querySelector('select[aria-label="Diameter from"]'), ${READOUT('Effective rotary diameter')} !== '', ${READOUT('Type into xTool Studio')} === ''].join(',')
+    ${RADIO('Rotary type', 'Chuck')}.click()
+    ${WAIT(300)}
+    return [shown === largest, choice, atLaser === shown, roller, ${READOUT('Type into xTool Studio')} === largest, shown].join('|')
+  })()`)
+  check('a chuck works from the largest diameter of the tumbler and shows it to type in', chuck.startsWith('true|false|true|true,true,true|true|'), chuck)
+
   // Size sets: two saved tumblers, the second taller, and the badge saved for both at once.
   const sizeSet = await evaluate(`(async () => {
     const savePreset = async (name) => {
@@ -831,8 +865,6 @@ try {
   // Keep-out zones: a handle at the back takes shapes out of the pattern and is marked in the
   // picture of the file, in two pieces because the file is cut there. Taking it away again
   // brings the shapes back, and leaves the tumbler as the next run expects it.
-  const READOUT = (label) =>
-    `([...document.querySelectorAll('div, span')].find((e) => e.children.length === 0 && e.textContent === ${JSON.stringify(label)})?.nextElementSibling?.textContent ?? '')`
   const zoned = await evaluate(`(async () => {
     const before = ${READOUT('Shapes on the tumbler')}
     const heading = document.querySelector('section[data-section="tapered-tumbler.zones"] button[aria-expanded]')
@@ -2744,7 +2776,7 @@ try {
   // ---------------------------------------------------------------- second run: a project file
   // The recent list is the app's own file; writing it between two runs stands in for the Open dialog.
   check('the app kept its files in the profile made for this run', existsSync(join(profile, 'tumbler-presets.json')))
-  writeFileSync(join(profile, 'recent-projects.json'), JSON.stringify({ version: 1, projects: [projectFile, outlineFile, goneFile] }))
+  writeFileSync(join(profile, 'recent-projects.json'), JSON.stringify({ version: 1, projects: [projectFile, outlineFile, olderFile, goneFile] }))
   start()
   ;({ evaluate, shot, click, drag, problems } = await connect())
 
@@ -2782,6 +2814,32 @@ try {
     `${savedState} rotary=${onDisk.data.settings.rotary}`
   )
   check('the file holds the project, not the app settings', !/pngDpi|units|mirror/.test(JSON.stringify(onDisk)))
+  check('a chuck is saved with the largest diameter', onDisk.data.settings.machine?.dRefMode === 'large', JSON.stringify(onDisk.data.settings.machine))
+
+  // A project from before the chuck lost its choice of diameters opens with the largest one, here
+  // the base, and not the one that was typed in for it. That is no change to the project.
+  const older = await evaluate(`(async () => {
+    const found = await ${MENU_ITEM('file', 'Smoke older chuck.etproj')}
+    ${UNTIL(`(document.querySelector('[data-notice]')?.textContent ?? '').startsWith('Opened Smoke older')`)}
+    ${WAIT(900)}
+    const seen = [found, ${FIELD('Base diameter')}, ${READOUT('Type into xTool Studio')}, ${READOUT('Rotary diameter to type in')}, !!document.querySelector('select[aria-label="Diameter in software"]')].join(',')
+    const state = ${PROJECT}
+    // back to the project the checks below go on with
+    await ${MENU_ITEM('file', 'Smoke badge.ltproj')}
+    ${UNTIL(`(document.querySelector('[data-notice]')?.textContent ?? '') === 'Opened Smoke badge.ltproj'`)}
+    ${WAIT(900)}
+    return { seen, state, back: ${PROJECT} }
+  })()`)
+  check(
+    'a project saved with another diameter for the chuck opens with the largest one, unchanged',
+    older.seen === 'true,91,⌀ 91.00 mm,⌀ 91.00 mm,false' &&
+      older.state.name === 'Smoke older chuck.etproj' &&
+      !older.state.changed &&
+      older.state.dialog === '' &&
+      older.back.name === 'Smoke badge.ltproj' &&
+      !older.back.changed,
+    JSON.stringify(older)
+  )
 
   // ---------------------------------------------------------------- a project in every tool
   // Every other tool opens a project of its own, with a file in every place it takes one, and

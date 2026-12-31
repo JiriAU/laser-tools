@@ -10,7 +10,7 @@
 import { base64ToBytes, bytesToBase64 } from '../../core/base64'
 import { readZones } from '../../core/geometry/zones'
 import { FIXABLE, type FixCounts } from '../../core/preflight/fix'
-import { DEFAULTS, type Settings } from './settings'
+import { DEFAULTS, type Settings, machineFor } from './settings'
 import { SETTINGS_VERSION, migrateSettings } from './settingsMigration'
 
 export interface ProjectSettings {
@@ -111,7 +111,7 @@ const CHOICES: Record<string, readonly string[]> = {
   'pattern.seam': ['split', 'skip'],
   'continuous.mapping': ['conformal', 'angular'],
   rotary: ['chuck', 'roller'],
-  'machine.dRefMode': ['centre', 'large', 'small', 'at', 'custom'],
+  'machine.dRefMode': ['large', 'at', 'custom'],
   'machine.tiltMode': ['auto', 'none', 'custom'],
   artworkFit: ['contain', 'stretch'],
   artworkBox: ['artboard', 'content'],
@@ -165,7 +165,9 @@ function conform<T>(fallback: T, value: unknown, path: string): T {
 /** Project settings from what a file holds, brought up to date and made complete. */
 export function readProjectSettings(saved: unknown, settingsVersion: number): ProjectSettings {
   const current = migrateSettings(saved, settingsVersion)
-  return conform(BLANK_PROJECT, current, '')
+  const settings = conform(BLANK_PROJECT, current, '')
+  // a project saved while a chuck had a choice of diameters opens with the largest, the only one now
+  return { ...settings, machine: machineFor(settings.rotary, settings.machine) }
 }
 
 export function writeProjectData(s: Settings, artwork: ProjectArtwork[]): TumblerProjectData {

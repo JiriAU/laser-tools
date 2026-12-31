@@ -656,7 +656,7 @@ describe('the project of every tool', () => {
         logo: { width: 60, height: 40, top: 30, mapping: 'level' as const },
         pattern: PATTERN,
         continuous: { top: 10, bottom: 10, mapping: 'conformal' as const, trueAt: 0.5, seamAdjust: 0 },
-        machine: { dRefMode: 'centre' as const, dRefCustom: 80, dRefAt: 0, tiltMode: 'auto' as const, tiltCustomDeg: 0 }
+        machine: { dRefMode: 'large' as const, dRefCustom: 80, dRefAt: 0, tiltMode: 'auto' as const, tiltCustomDeg: 0 }
       },
       fit: 'contain' as const,
       box: 'artboard' as const,

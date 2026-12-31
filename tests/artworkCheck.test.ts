@@ -36,7 +36,7 @@ const tumbler: LayoutInput = {
   pattern: { ...PATTERN, size: 14 },
   // the artwork is as drawn at the rim and smaller toward the base
   continuous: { top: 10, bottom: 12, mapping: 'conformal', trueAt: 1, seamAdjust: 0 },
-  machine: { dRefMode: 'centre', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
+  machine: { dRefMode: 'large', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
 }
 
 // level rules of the same width from top to bottom, a disc that the seam cuts, and two pictures

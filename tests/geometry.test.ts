@@ -413,16 +413,18 @@ describe('layout', () => {
     logo: { width: 80, height: 60, top: 40, mapping: 'level' },
     pattern: PATTERN,
     continuous: { top: 10, bottom: 10, mapping: 'conformal', trueAt: 1, seamAdjust: 0 },
-    machine: { dRefMode: 'centre', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
+    machine: { dRefMode: 'large', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
   }
 
-  it('logo: uses the diameter at the logo centre and levels the cone', () => {
+  it('logo: works from the largest diameter and levels the cone', () => {
     const l = computeLayout(base)
-    expect(l.dRef).toBeCloseTo(diameterAt(cone, 70), 9)
+    expect(l.dRef).toBe(90)
     expect(l.tilt).toBeCloseTo(beta, 9)
     expect(l.designW).toBe(80)
-    expect(l.frameTopWidth).toBeLessThan(80)
-    expect(l.frameBottomWidth).toBeGreaterThan(80)
+    // the file is made for the largest diameter, so the logo is wider in it than on the tumbler,
+    // and widest where the tumbler is narrowest
+    expect(l.frameTopWidth).toBeGreaterThan(80)
+    expect(l.frameBottomWidth).toBeGreaterThan(l.frameTopWidth)
     expect(l.focus.deviation).toBeCloseTo(0, 9)
     expect(l.warnings).toEqual([])
   })
@@ -431,7 +433,7 @@ describe('layout', () => {
     const l = computeLayout({ ...base, variant: 'pattern' })
     expect(l.designW).toBe(PATTERN.size)
     expect(l.designH).toBe(PATTERN.size)
-    expect(l.dRef).toBeCloseTo(diameterAt(cone, cone.length / 2), 9)
+    expect(l.dRef).toBe(90)
     expect(l.tilt).toBeCloseTo(beta, 9)
     expect(l.bounds.uMax - l.bounds.uMin).toBeCloseTo(Math.PI * l.dRef, 9)
     expect(l.bounds.vMin).toBe(0)
@@ -439,6 +441,41 @@ describe('layout', () => {
     expect(l.clip).toEqual(l.bounds)
     expect(l.pattern?.count).toBe(32)
     expect(l.warnings).toEqual([])
+  })
+
+  it('the largest diameter does not move with the design, nor with which end of the tumbler is wider', () => {
+    expect(computeLayout({ ...base, logo: { ...base.logo, top: 130 } }).dRef).toBe(90)
+    expect(computeLayout({ ...base, variant: 'continuous' }).dRef).toBe(90)
+    const widerBase = [
+      { z: 0, d: 70 },
+      { z: 200, d: 90 }
+    ]
+    expect(computeLayout({ ...base, profilePoints: widerBase }).dRef).toBe(90)
+  })
+
+  it('a roller works from where its wheels touch, or from a measured diameter', () => {
+    expect(computeLayout({ ...base, machine: { ...base.machine, dRefMode: 'at', dRefAt: 50 } }).dRef).toBeCloseTo(diameterAt(cone, 50), 9)
+    expect(computeLayout({ ...base, machine: { ...base.machine, dRefMode: 'custom', dRefCustom: 77.5 } }).dRef).toBe(77.5)
+  })
+
+  it('engraves the same on the tumbler whichever diameter the file is made for', () => {
+    // The rotary turns the distance u in the file into the angle 2u / dRef. As long as the file
+    // and the laser software use the same diameter, every point lands at the same angle and the
+    // same place along the tumbler. This is why a chuck needs no choice of diameters.
+    const other = { ...base.machine, dRefMode: 'custom' as const, dRefCustom: 75 }
+    for (const variant of ['logo', 'continuous'] as const) {
+      const a = computeLayout({ ...base, variant })
+      const b = computeLayout({ ...base, variant, machine: other })
+      expect(b.dRef).toBe(75)
+      expect(b.designW).toBeCloseTo(a.designW, 9)
+      expect(b.designH).toBeCloseTo(a.designH, 9)
+      for (const [fx, fy] of [[0, 0], [1, 0], [0.2, 0.5], [0.5, 0.75], [1, 1]]) {
+        const pa = a.map.eval(fx * a.designW, fy * a.designH)
+        const pb = b.map.eval(fx * b.designW, fy * b.designH)
+        expect((2 * pb.u) / b.dRef).toBeCloseTo((2 * pa.u) / a.dRef, 9)
+        expect(pb.v).toBeCloseTo(pa.v, 9)
+      }
+    }
   })
 
   it('only a pattern has copies', () => {

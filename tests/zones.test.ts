@@ -283,7 +283,7 @@ describe('keep-out zones: in a layout', () => {
     logo: { width: 60, height: 40, top: 30, mapping: 'level' },
     pattern: { ...PATTERN, columns: 9, rows: 4, shift: 0, size: 14 },
     continuous: { top: 10, bottom: 10, mapping: 'conformal', trueAt: 1, seamAdjust: 0 },
-    machine: { dRefMode: 'centre', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
+    machine: { dRefMode: 'large', dRefCustom: 80, dRefAt: 0, tiltMode: 'auto', tiltCustomDeg: 0 }
   }
 
   it('has no zones unless the tumbler has some', () => {
